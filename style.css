@@ -139,3 +139,38 @@ h1,h2,h3{margin:0 0 8px;line-height:1.2}
 .screen .wres{grid-template-columns:repeat(auto-fill,minmax(13vw,1fr));gap:1.4vh}
 .screen .wp{background:var(--panel);padding:1.2vh}
 .screen .wph{font-size:2.6vh}.screen .wmini i{font-size:2vh}
+/* 팀 */
+.tbadge{display:inline-block;padding:1px 7px;border-radius:999px;color:#fff;font-size:11px;font-weight:800;vertical-align:middle}
+.teams{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tchip{display:flex;align-items:center;gap:6px;border:2px solid;border-radius:10px;padding:4px 4px 4px 10px;background:var(--panel2)}
+.teamnote{text-align:center;font-size:13px;font-weight:700;color:#9ec1ff;background:#16233a;border-radius:8px;padding:6px 10px}
+/* 카드형 목록 (14명까지 가로로) */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.cardp{background:var(--panel2);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;border-top:4px solid #44444c;min-width:0}
+.cardp .rk{font-size:12px;color:var(--sub);font-weight:800}
+.cardp .nm{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cardp .sc{font-weight:900;color:var(--amber);font-size:20px;font-variant-numeric:tabular-nums;line-height:1.1}
+.cardp .val{font-weight:800;font-size:16px;word-break:break-all}
+.cardp .sub{font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cardp.top1{box-shadow:inset 0 0 0 2px var(--red)}.cardp.top1 .rk{color:var(--red)}
+.cards.subm .cardp{opacity:.45}.cards.subm .cardp.on{opacity:1;background:#173a29}
+.cards.teamc{margin-bottom:10px}.cards.teamc .sc{font-size:26px}
+.tally .t{background:var(--panel2);border-radius:10px;padding:10px;min-width:0}
+.tally{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:10px}
+.tally .t .h{display:flex;align-items:center;gap:8px;font-weight:900;font-size:16px}
+.tally .k{display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:.3em;color:#fff;flex:none}
+.tally .ot{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tally .cnt{margin-left:auto;color:var(--amber);font-size:22px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.chip{background:var(--panel);border:2px solid transparent;border-radius:999px;padding:2px 9px;font-size:13px;font-weight:700}
+.screen .cards{grid-template-columns:repeat(auto-fill,minmax(12vw,1fr));gap:1.2vh}
+.screen .cardp{background:var(--panel);border-radius:1.4vh;padding:1.4vh 1.2vw;border-top-width:.7vh;gap:.4vh}
+.screen .cardp .rk{font-size:2.2vh}.screen .cardp .nm{font-size:3.2vh}.screen .cardp .sc{font-size:5vh}.screen .cardp .sub{font-size:2.2vh}.screen .cardp .val{font-size:3.4vh}
+.screen .cards.teamc{grid-template-columns:repeat(auto-fill,minmax(18vw,1fr))}.screen .cards.teamc .cardp .sc{font-size:6vh}.screen .cards.teamc .cardp .nm{font-size:4vh}
+.screen .cards.subm{grid-template-columns:repeat(auto-fill,minmax(10vw,1fr))}.screen .cards.subm .cardp{padding:1vh 1vw}.screen .cards.subm .cardp .nm{font-size:2.6vh}
+.screen .tally{gap:1.4vw}
+.screen .tally .t{background:var(--panel);border-radius:1.6vh;padding:2vh 1.2vw}
+.screen .tally .t .h{font-size:3.6vh}
+.screen .tally .cnt{font-size:6vh}
+.screen .chips{gap:.8vh;margin-top:1.6vh}
+.screen .chip{background:var(--panel2);font-size:2.6vh;padding:.5vh 1vw}
