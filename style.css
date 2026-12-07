@@ -90,3 +90,7 @@ h1,h2,h3{margin:0 0 8px;line-height:1.2}
 .screen .thumb div{font-size:2.2vh;padding:.6vh 1vw}
 .dot{display:inline-block;width:1.2vh;height:1.2vh;border-radius:50%;background:var(--sub);margin:0 .3vh}
 .dot.on{background:var(--green)}
+.buzzwin{font-size:20vh;font-weight:900;color:var(--red);text-align:center;line-height:1.05;margin-top:4vh;letter-spacing:-.02em}
+.buzzwin.pop{animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.buzzwin.pop{animation:none}}
