@@ -1,0 +1,373 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, onValue, set, update, remove, runTransaction, serverTimestamp, onDisconnect, push } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { firebaseConfig, HOST_PIN } from "./config.js";
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const $app = document.getElementById("app");
+
+// ---------- shared state ----------
+const S = { game: {}, players: {}, responses: {}, offset: 0, log: {} };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const now = () => Date.now() + S.offset;
+const stage = () => S.game.stage || { type: "idle", id: "none" };
+const resp = () => (S.responses[stage().id] || {});
+const playersArr = () => Object.entries(S.players).map(([code, p]) => ({ code, ...p })).sort((a, b) => (a.name || "").localeCompare(b.name || "", "ko"));
+const ranked = () => playersArr().sort((a, b) => (b.score || 0) - (a.score || 0));
+const SHAPES = { circle: "동그라미", triangle: "세모", square: "네모", rect: "긴 직사각형", wave: "물결선", star: "별", heart: "하트", none: "없음" };
+const TYPES = { idle: "대기", buzzer: "버저", choice: "선택지", input: "입력", draw: "그림" };
+
+let listeners = [];
+function listen(path, fn) { listeners.push(onValue(ref(db, path), s => fn(s.val()))); }
+onValue(ref(db, ".info/serverTimeOffset"), s => { S.offset = s.val() || 0; });
+
+// ---------- router ----------
+const route = () => (location.hash.replace(/^#\/?/, "").split("?")[0] || "join");
+window.addEventListener("hashchange", () => location.reload());
+start();
+
+function start() {
+  const r = route();
+  listen("game", v => { S.game = v || {}; rerender(); });
+  listen("players", v => { S.players = v || {}; rerender(); });
+  listen("responses", v => { S.responses = v || {}; rerender(); });
+  if (r === "host") { listen("log", v => { S.log = v || {}; rerender(); }); }
+  setInterval(tick, 200);
+  rerender();
+}
+
+let lastRenderKey = "";
+function rerender() {
+  const r = route();
+  if (r === "host") return renderHost();
+  if (r === "screen") return renderScreen();
+  if (r === "play") return renderPlayer();
+  return renderJoin();
+}
+
+// ---------- timer ----------
+function timerLeft() { const st = stage(); if (!st.timerEnd) return null; return Math.max(0, Math.ceil((st.timerEnd - now()) / 1000)); }
+function tick() {
+  document.querySelectorAll("[data-timer]").forEach(el => {
+    const t = timerLeft();
+    el.textContent = t == null ? "" : t;
+    el.classList.toggle("low", t != null && t <= 5);
+  });
+}
+
+// =================================================================
+// JOIN
+// =================================================================
+function renderJoin() {
+  if (document.getElementById("joinForm")) return;
+  $app.innerHTML = `<div class="center"><form class="join" id="joinForm">
+    <h1 class="brand"><b>뻔</b>블스 플랜</h1>
+    <div class="muted">진행자에게 받은 플레이어 코드를 입력하세요</div>
+    <input id="code" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000">
+    <button class="primary" type="submit">입장</button>
+    <div class="muted small" id="err"></div>
+    <div class="row" style="justify-content:center"><a class="muted small" href="#/host">진행자</a><span class="muted small">·</span><a class="muted small" href="#/screen">모니터</a></div>
+  </form></div>`;
+  const saved = localStorage.getItem("bb_code");
+  if (saved) document.getElementById("code").value = saved;
+  document.getElementById("joinForm").onsubmit = e => {
+    e.preventDefault();
+    const c = document.getElementById("code").value.trim();
+    if (!S.players[c]) { document.getElementById("err").textContent = "없는 코드예요. 진행자에게 확인해주세요."; return; }
+    localStorage.setItem("bb_code", c);
+    location.hash = "#/play";
+  };
+}
+
+// =================================================================
+// PLAYER
+// =================================================================
+let presenceSet = false;
+function renderPlayer() {
+  const code = localStorage.getItem("bb_code");
+  const me = S.players[code];
+  if (!code || (Object.keys(S.players).length && !me)) { location.hash = "#/join"; return; }
+  if (!me) return;
+  if (!presenceSet) {
+    presenceSet = true;
+    const r = ref(db, `players/${code}/online`);
+    set(r, true); onDisconnect(r).set(false);
+  }
+  const st = stage();
+  const mine = resp()[code];
+  const hideScore = S.game.hideScores;
+  const key = JSON.stringify([st.id, st.type, st.locked, st.revealed, !!mine, mine && mine.v, me.name, hideScore ? 0 : me.score, st.timerEnd]);
+  if (key === lastRenderKey) return;
+  // keep canvas while drawing
+  if (st.type === "draw" && !mine && !st.locked && document.getElementById("cv") && document.getElementById("cv").dataset.sid === st.id) {
+    const sc = document.getElementById("myScore"); if (sc) sc.textContent = hideScore ? "" : (me.score || 0) + "점";
+    return;
+  }
+  lastRenderKey = key;
+
+  let body = "";
+  const timer = st.timerEnd ? `<div class="timer" data-timer></div>` : "";
+  const q = st.title ? `<div class="q">${esc(st.title)}</div>` : "";
+  if (st.type === "idle" || !st.type) {
+    body = `<div class="q">${esc(S.game.message || "잠시 기다려주세요")}</div><div class="muted" style="text-align:center">진행자가 다음 게임을 시작하면 화면이 바뀌어요</div>`;
+  } else if (st.type === "buzzer") {
+    body = `${q}${timer}<button class="buzz ${mine ? "done" : ""}" id="buzz" ${mine || st.locked ? "disabled" : ""}>${mine ? "눌렀어요" : "누르기"}</button>`;
+  } else if (st.type === "choice") {
+    const opts = st.options || [];
+    body = `${q}${timer}<div class="opts">${opts.map((o, i) => `<button class="opt ${mine && mine.v === i ? "sel" : ""}" data-opt="${i}" ${mine || st.locked ? "disabled" : ""}><span class="k k${i % 4}">${String.fromCharCode(65 + i)}</span>${esc(o)}</button>`).join("")}</div>${mine ? `<div class="done-msg">제출 완료</div>` : ""}`;
+  } else if (st.type === "input") {
+    body = `${q}${timer}${mine ? `<div class="done-msg">제출 완료: ${esc(mine.v)}</div>` : `<input id="inp" placeholder="${esc(st.placeholder || "답 입력")}" ${st.locked ? "disabled" : ""}><button class="primary" id="inpBtn" ${st.locked ? "disabled" : ""}>제출</button>`}`;
+  } else if (st.type === "draw") {
+    const sub = `${SHAPES[st.shape] || ""}${st.category ? " + " + st.category : ""}`;
+    body = `${q || `<div class="q">${esc(sub)}</div>`}${timer}${mine ? `<div class="done-msg">제출 완료: ${esc(mine.label || "")}</div><div class="canvas-wrap"><img src="${mine.img}" style="width:100%"></div>` :
+      st.locked ? `<div class="done-msg" style="color:var(--red)">시간 종료</div>` :
+      `<div class="canvas-wrap"><canvas id="cv" data-sid="${st.id}" width="600" height="600"></canvas></div>
+       <div class="row"><button class="ghost sm" id="clr">지우기</button><input class="grow" id="lbl" placeholder="그림 이름 (예: 도넛)"></div>
+       <button class="primary" id="drawBtn">제출</button>`}`;
+  }
+  if (st.revealed && mine && st.type !== "draw") body += `<div class="muted" style="text-align:center">결과가 모니터에 공개됐어요</div>`;
+
+  $app.innerHTML = `<div class="player">
+    <div class="p-head"><div><div class="name">${esc(me.name)}</div><div class="muted small">코드 ${esc(code)}</div></div><div class="score" id="myScore">${hideScore ? "" : (me.score || 0) + "점"}</div></div>
+    <div class="stage">${body}</div>
+  </div>`;
+  tick();
+
+  const submit = v => {
+    const r = ref(db, `responses/${st.id}/${code}`);
+    runTransaction(r, cur => cur ? undefined : { ...v, at: serverTimestamp() });
+  };
+  const bz = document.getElementById("buzz");
+  if (bz) bz.onclick = () => { if (navigator.vibrate) navigator.vibrate(60); submit({ v: 1 }); };
+  document.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => submit({ v: Number(b.dataset.opt) }));
+  const ib = document.getElementById("inpBtn");
+  if (ib) ib.onclick = () => { const v = document.getElementById("inp").value.trim(); if (v) submit({ v }); };
+  const cv = document.getElementById("cv");
+  if (cv) setupCanvas(cv, st, code, submit);
+}
+
+function drawShape(ctx, shape) {
+  const W = ctx.canvas.width;
+  ctx.save(); ctx.strokeStyle = "#111"; ctx.lineWidth = 10; ctx.lineJoin = "round"; ctx.beginPath();
+  const c = W / 2, r = W * 0.3;
+  if (shape === "circle") ctx.arc(c, c, r, 0, Math.PI * 2);
+  else if (shape === "triangle") { ctx.moveTo(c, c - r); ctx.lineTo(c + r * 1.05, c + r * 0.75); ctx.lineTo(c - r * 1.05, c + r * 0.75); ctx.closePath(); }
+  else if (shape === "square") ctx.rect(c - r, c - r, r * 2, r * 2);
+  else if (shape === "rect") ctx.rect(c - r * 1.3, c - r * 0.45, r * 2.6, r * 0.9);
+  else if (shape === "wave") { ctx.moveTo(W * 0.12, c); for (let x = 0; x <= 1; x += 0.02) ctx.lineTo(W * 0.12 + x * W * 0.76, c + Math.sin(x * Math.PI * 4) * r * 0.35); }
+  else if (shape === "star") { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r * 1.05; ctx.lineTo(c + Math.cos(a) * rr, c + Math.sin(a) * rr); } ctx.closePath(); }
+  else if (shape === "heart") { ctx.moveTo(c, c + r); ctx.bezierCurveTo(c - r * 1.6, c - r * 0.2, c - r * 0.6, c - r * 1.3, c, c - r * 0.45); ctx.bezierCurveTo(c + r * 0.6, c - r * 1.3, c + r * 1.6, c - r * 0.2, c, c + r); }
+  ctx.stroke(); ctx.restore();
+}
+
+function setupCanvas(cv, st, code, submit) {
+  const ctx = cv.getContext("2d");
+  const reset = () => { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height); drawShape(ctx, st.shape); };
+  reset();
+  let drawing = false;
+  const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  cv.addEventListener("pointerdown", e => { drawing = true; cv.setPointerCapture(e.pointerId); const [x, y] = pos(e); ctx.beginPath(); ctx.moveTo(x, y); });
+  cv.addEventListener("pointermove", e => { if (!drawing) return; const [x, y] = pos(e); ctx.lineTo(x, y); ctx.strokeStyle = "#e0283f"; ctx.lineWidth = 8; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.stroke(); });
+  cv.addEventListener("pointerup", () => drawing = false);
+  document.getElementById("clr").onclick = reset;
+  document.getElementById("drawBtn").onclick = () => {
+    const small = document.createElement("canvas"); small.width = small.height = 300;
+    small.getContext("2d").drawImage(cv, 0, 0, 300, 300);
+    submit({ v: 1, label: document.getElementById("lbl").value.trim(), img: small.toDataURL("image/jpeg", 0.7) });
+  };
+}
+
+// =================================================================
+// HOST
+// =================================================================
+let hostReady = false;
+function hostName() { return localStorage.getItem("bb_host") || "진행자"; }
+function logAct(msg) { push(ref(db, "log"), { by: hostName(), msg, at: serverTimestamp() }); }
+
+function renderHost() {
+  if (sessionStorage.getItem("bb_pin") !== HOST_PIN) {
+    if (document.getElementById("pinForm")) return;
+    $app.innerHTML = `<div class="center"><form class="join" id="pinForm"><h1 class="brand">진행자</h1>
+      <input id="hn" placeholder="진행자 이름" style="letter-spacing:0;font-size:18px">
+      <input id="pin" type="password" inputmode="numeric" placeholder="비밀번호"><button class="primary">입장</button><div class="muted small" id="err"></div></form></div>`;
+    document.getElementById("hn").value = localStorage.getItem("bb_host") || "";
+    document.getElementById("pinForm").onsubmit = e => {
+      e.preventDefault();
+      if (document.getElementById("pin").value !== HOST_PIN) { document.getElementById("err").textContent = "비밀번호가 달라요"; return; }
+      localStorage.setItem("bb_host", document.getElementById("hn").value.trim() || "진행자");
+      sessionStorage.setItem("bb_pin", HOST_PIN); location.reload();
+    };
+    return;
+  }
+  if (!hostReady) { hostReady = true; buildHost(); }
+  updateHost();
+}
+
+function buildHost() {
+  $app.innerHTML = `<div class="host">
+  <div class="card full row"><span class="brand" style="font-size:22px"><b>뻔</b>블스 플랜 · 진행자</span><span class="pill">${esc(hostName())}</span><span class="grow"></span>
+    <a href="#/screen" target="_blank"><button class="ghost sm">모니터 열기</button></a></div>
+
+  <div class="card">
+    <h3>무대 시작</h3>
+    <div class="grid2">
+      <div class="field"><label>종류</label><select id="sType">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
+      <div class="field"><label>타이머(초, 0=없음)</label><input id="sTimer" type="number" value="0" min="0"></div>
+    </div>
+    <div class="field" style="margin-top:8px"><label>문제 / 안내 문구</label><input id="sTitle" placeholder="예: 마지막 미니게임 전 나의 순위는?"></div>
+    <div id="sExtra" style="margin-top:8px"></div>
+    <div class="row" style="margin-top:10px"><button class="primary" id="sStart">시작</button><span class="muted small">시작하면 모든 플레이어 화면이 바뀌어요</span></div>
+  </div>
+
+  <div class="card">
+    <h3>현재 무대 <span class="pill" id="curType"></span></h3>
+    <div id="curInfo" class="muted small"></div>
+    <div class="row" style="margin-top:10px">
+      <input id="addSec" type="number" value="20" style="width:80px"><button class="sm" id="tStart">타이머 시작</button>
+      <button class="sm" id="lockBtn">제출 마감</button>
+      <button class="sm blue" id="revealBtn">결과 공개</button>
+      <button class="sm ghost" id="clearResp">제출 초기화</button>
+      <button class="sm ghost" id="idleBtn">대기로</button>
+    </div>
+    <div id="results" style="margin-top:12px"></div>
+  </div>
+
+  <div class="card">
+    <h3>모니터 화면</h3>
+    <div class="row"><button class="sm" data-scr="stage">현재 무대</button><button class="sm" data-scr="score">점수판</button><button class="sm" data-scr="message">메시지</button><button class="sm" data-scr="lobby">접속 현황</button></div>
+    <div class="row" style="margin-top:8px"><input class="grow" id="msg" placeholder="모니터/대기 화면에 띄울 문구"><button class="sm" id="msgBtn">문구 적용</button></div>
+    <label class="row small muted" style="margin-top:8px"><input type="checkbox" id="hideScores" style="width:auto"> 플레이어 화면에서 점수 숨기기</label>
+    <div class="muted small" id="scrNow" style="margin-top:6px"></div>
+  </div>
+
+  <div class="card">
+    <h3>점수</h3>
+    <div class="list" id="scoreList"></div>
+  </div>
+
+  <div class="card">
+    <h3>플레이어 관리</h3>
+    <div class="row"><input class="grow" id="newName" placeholder="이름"><button class="sm green" id="addP">추가</button></div>
+    <div class="list" id="pList" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card">
+    <h3>진행 기록</h3>
+    <div class="log" id="log"></div>
+  </div>
+  </div>`;
+
+  const $ = id => document.getElementById(id);
+  const extra = () => {
+    const t = $("sType").value;
+    $("sExtra").innerHTML = t === "choice" ? `<div class="field"><label>선택지 (줄마다 하나, 2~4개)</label><textarea id="sOpts" rows="3">상위 50%다\n하위 50%다</textarea></div>`
+      : t === "draw" ? `<div class="grid2"><div class="field"><label>도형</label><select id="sShape">${Object.entries(SHAPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div><div class="field"><label>카테고리</label><input id="sCat" placeholder="예: 음식"></div></div>`
+      : t === "input" ? `<div class="field"><label>입력칸 안내</label><input id="sPh" placeholder="예: 1~15 중 숫자"></div>` : "";
+  };
+  $("sType").onchange = extra; extra();
+
+  $("sStart").onclick = () => {
+    const t = $("sType").value, sec = Number($("sTimer").value) || 0;
+    const st = { id: "s" + Date.now().toString(36), type: t, title: $("sTitle").value.trim(), locked: false, revealed: false, startedAt: serverTimestamp() };
+    if (t === "choice") st.options = $("sOpts").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 4);
+    if (t === "draw") { st.shape = $("sShape").value; st.category = $("sCat").value.trim(); }
+    if (t === "input") st.placeholder = $("sPh").value.trim();
+    if (sec) st.timerEnd = now() + sec * 1000;
+    update(ref(db, "game"), { stage: st, screen: "stage" });
+    logAct(`${TYPES[t]} 시작${st.title ? ": " + st.title : ""}`);
+  };
+  $("tStart").onclick = () => { const sec = Number($("addSec").value) || 0; set(ref(db, "game/stage/timerEnd"), sec ? now() + sec * 1000 : null); logAct(`타이머 ${sec}초`); };
+  $("lockBtn").onclick = () => { set(ref(db, "game/stage/locked"), !stage().locked); logAct(stage().locked ? "제출 재개" : "제출 마감"); };
+  $("revealBtn").onclick = () => { update(ref(db, "game"), { "stage/revealed": !stage().revealed, "stage/locked": true, screen: "stage" }); logAct(stage().revealed ? "공개 취소" : "결과 공개"); };
+  $("clearResp").onclick = () => { remove(ref(db, `responses/${stage().id}`)); logAct("제출 초기화"); };
+  $("idleBtn").onclick = () => { set(ref(db, "game/stage"), { type: "idle", id: "idle" + Date.now().toString(36) }); logAct("대기 화면"); };
+  document.querySelectorAll("[data-scr]").forEach(b => b.onclick = () => { set(ref(db, "game/screen"), b.dataset.scr); logAct(`모니터: ${b.textContent}`); });
+  $("msgBtn").onclick = () => { set(ref(db, "game/message"), $("msg").value.trim()); logAct("문구 변경"); };
+  $("hideScores").onchange = e => set(ref(db, "game/hideScores"), e.target.checked);
+  $("addP").onclick = () => {
+    const name = $("newName").value.trim(); if (!name) return;
+    let code; do { code = String(Math.floor(1000 + Math.random() * 9000)); } while (S.players[code]);
+    set(ref(db, `players/${code}`), { name, score: 0, online: false }); $("newName").value = ""; logAct(`플레이어 추가: ${name}`);
+  };
+  $("newName").onkeydown = e => { if (e.key === "Enter") $("addP").click(); };
+
+  // delegated actions
+  $app.addEventListener("click", e => {
+    const b = e.target.closest("[data-pt]"); if (b) {
+      const d = Number(b.dataset.pt), code = b.dataset.code;
+      runTransaction(ref(db, `players/${code}/score`), v => (v || 0) + d);
+      logAct(`${S.players[code]?.name} ${d > 0 ? "+" : ""}${d}`);
+    }
+    const del = e.target.closest("[data-del]"); if (del && del.dataset.confirm === "1") { remove(ref(db, `players/${del.dataset.del}`)); logAct(`플레이어 삭제: ${S.players[del.dataset.del]?.name}`); }
+    else if (del) { del.dataset.confirm = "1"; del.textContent = "한 번 더"; setTimeout(() => { del.dataset.confirm = ""; del.textContent = "삭제"; }, 2500); }
+    const sp = e.target.closest("[data-setpt]"); if (sp) {
+      const inp = sp.previousElementSibling; const v = Number(inp.value);
+      if (!Number.isNaN(v)) { set(ref(db, `players/${sp.dataset.setpt}/score`), v); logAct(`${S.players[sp.dataset.setpt]?.name} 점수 ${v}로 수정`); }
+    }
+  });
+}
+
+function resultsHTML(forScreen) {
+  const st = stage(), R = resp(), P = S.players;
+  const entries = Object.entries(R).map(([code, r]) => ({ code, name: P[code]?.name || code, ...r }));
+  if (st.type === "buzzer") {
+    const sorted = entries.sort((a, b) => a.at - b.at); const t0 = sorted[0]?.at;
+    return `<div class="order">${sorted.map((r, i) => `<div class="o"><b>${i + 1}</b>${esc(r.name)}<span class="ms">${i ? "+" + ((r.at - t0) / 1000).toFixed(2) + "s" : ""}</span></div>`).join("") || `<div class="muted">아직 아무도 누르지 않았어요</div>`}</div>`;
+  }
+  if (st.type === "choice") {
+    const opts = st.options || [];
+    return `<div class="tally">${opts.map((o, i) => { const who = entries.filter(r => r.v === i); return `<div class="t"><div class="h"><span class="k k${i % 4}" style="display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:.3em;color:#fff">${String.fromCharCode(65 + i)}</span>${esc(o)}<span class="grow"></span>${who.length}명</div><div class="names">${who.map(r => esc(r.name)).join(", ")}</div></div>`; }).join("")}</div>`;
+  }
+  if (st.type === "input") {
+    return `<div class="order">${entries.sort((a, b) => a.at - b.at).map(r => `<div class="o">${esc(r.name)}<span class="ms" style="color:var(--ink);font-weight:800">${esc(r.v)}</span></div>`).join("")}</div>`;
+  }
+  if (st.type === "draw") {
+    return `<div class="thumbs">${entries.sort((a, b) => (a.label || "").localeCompare(b.label || "", "ko")).map(r => `<div class="thumb"><img src="${r.img}"><div><b>${esc(r.label || "?")}</b><span>${esc(r.name)}</span></div></div>`).join("")}</div>`;
+  }
+  return "";
+}
+
+function updateHost() {
+  const $ = id => document.getElementById(id); if (!$("curType")) return;
+  const st = stage(), R = resp(), P = playersArr();
+  $("curType").textContent = TYPES[st.type] || "대기";
+  const submitted = P.filter(p => R[p.code]);
+  $("curInfo").innerHTML = `${esc(st.title || "")} ${st.locked ? '<span class="pill red">마감</span>' : ""} ${st.revealed ? '<span class="pill on">공개됨</span>' : ""}<br>제출 ${submitted.length}/${P.length} · 미제출: ${P.filter(p => !R[p.code]).map(p => esc(p.name)).join(", ") || "없음"}`;
+  $("lockBtn").textContent = st.locked ? "제출 재개" : "제출 마감";
+  $("revealBtn").textContent = st.revealed ? "공개 취소" : "결과 공개";
+  $("results").innerHTML = st.type === "idle" ? "" : resultsHTML(false);
+  $("scrNow").textContent = `지금 모니터: ${{ stage: "현재 무대", score: "점수판", message: "메시지", lobby: "접속 현황" }[S.game.screen] || "접속 현황"}`;
+  $("hideScores").checked = !!S.game.hideScores;
+  if (document.activeElement?.id !== "msg") $("msg").value = S.game.message || "";
+  const focusedSet = document.activeElement?.dataset?.setfor;
+  if (!focusedSet) $("scoreList").innerHTML = ranked().map((p, i) => `<div class="li"><span class="muted" style="width:1.6em">${i + 1}</span><span class="nm grow">${esc(p.name)}</span><b style="color:var(--amber);width:3em;text-align:right">${p.score || 0}</b>
+    ${[-5, -1, 1, 3, 5].map(d => `<button class="sm ${d > 0 ? "" : "ghost"}" data-pt="${d}" data-code="${p.code}">${d > 0 ? "+" : ""}${d}</button>`).join("")}
+    <input data-setfor="${p.code}" type="number" style="width:64px;padding:6px" placeholder="="><button class="sm ghost" data-setpt="${p.code}">설정</button></div>`).join("") || `<div class="muted small">플레이어를 먼저 추가하세요</div>`;
+  $("pList").innerHTML = P.map(p => `<div class="li"><span class="dot ${p.online ? "on" : ""}"></span><span class="nm grow">${esc(p.name)}</span><span class="code">${p.code}</span><button class="sm ghost" data-del="${p.code}">삭제</button></div>`).join("");
+  $("log").innerHTML = Object.values(S.log).sort((a, b) => b.at - a.at).slice(0, 40).map(l => `<div>${new Date(l.at).toLocaleTimeString("ko-KR")} · ${esc(l.by)} · ${esc(l.msg)}</div>`).join("");
+}
+
+// =================================================================
+// SCREEN (monitor)
+// =================================================================
+function renderScreen() {
+  const st = stage(), mode = S.game.screen || "lobby", P = playersArr(), R = resp();
+  let body = "";
+  if (mode === "score") {
+    body = `<div class="big">점수판</div><div class="board">${ranked().map((p, i) => `<div class="r ${i === 0 ? "top1" : ""}"><span class="rk">${i + 1}위</span>${esc(p.name)}<span class="sc">${p.score || 0}</span></div>`).join("")}</div>`;
+  } else if (mode === "message") {
+    body = `<div class="big" style="margin:auto 0">${esc(S.game.message || "")}</div>`;
+  } else if (mode === "stage" && st.type !== "idle") {
+    const sub = st.type === "draw" ? `${SHAPES[st.shape] || ""}${st.category ? " + " + st.category : ""}` : "";
+    const cnt = `${P.filter(p => R[p.code]).length} / ${P.length} 제출`;
+    body = `<div class="big">${esc(st.title || sub || TYPES[st.type])}</div>${st.title && sub ? `<div class="mid">${esc(sub)}</div>` : ""}
+      ${st.timerEnd && !st.revealed ? `<div class="timer" data-timer></div>` : ""}
+      ${st.revealed ? resultsHTML(true) : `<div class="mid">${cnt}</div><div style="text-align:center">${P.map(p => `<span class="dot ${R[p.code] ? "on" : ""}" title="${esc(p.name)}"></span>`).join("")}</div>
+        ${st.type === "choice" ? `<div class="tally">${(st.options || []).map((o, i) => `<div class="t"><div class="h"><span class="k k${i % 4}" style="display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:.3em;color:#fff">${String.fromCharCode(65 + i)}</span>${esc(o)}</div></div>`).join("")}</div>` : ""}`}`;
+  } else {
+    body = `<div class="big" style="margin-top:6vh">${esc(S.game.message || "곧 시작합니다")}</div><div class="mid">접속 ${P.filter(p => p.online).length} / ${P.length}명</div>
+      <div class="board">${P.map(p => `<div class="r"><span class="dot ${p.online ? "on" : ""}"></span>${esc(p.name)}</div>`).join("")}</div>`;
+  }
+  $app.innerHTML = `<div class="screen"><div class="top"><span class="brand"><b>뻔</b>블스 플랜</span><span class="muted">${esc(location.host + location.pathname)}</span></div>${body}</div>`;
+  tick();
+}
