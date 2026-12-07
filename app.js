@@ -24,7 +24,6 @@ onValue(ref(db, ".info/serverTimeOffset"), s => { S.offset = s.val() || 0; });
 // ---------- router ----------
 const route = () => (location.hash.replace(/^#\/?/, "").split("?")[0] || "join");
 window.addEventListener("hashchange", () => location.reload());
-start();
 
 function start() {
   const r = route();
@@ -371,3 +370,6 @@ function renderScreen() {
   $app.innerHTML = `<div class="screen"><div class="top"><span class="brand"><b>뻔</b>블스 플랜</span><span class="muted">${esc(location.host + location.pathname)}</span></div>${body}</div>`;
   tick();
 }
+
+// 모든 선언이 끝난 뒤 시작
+start();
