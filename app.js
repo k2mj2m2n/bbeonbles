@@ -378,9 +378,8 @@ function buildHost() {
   </div>
 
   <div class="card">
-    <h3>점수</h3>
-    <div class="list" id="teamScore" style="margin-bottom:8px"></div>
-    <div class="list" id="scoreList"></div>
+    <h3>지난 무대 <span class="muted small" style="font-weight:400">불러오면 결과 공개 상태로 모니터에 다시 떠요</span></h3>
+    <div class="list hist" id="hist"></div>
   </div>
 
   <div class="card">
@@ -394,8 +393,9 @@ function buildHost() {
   </div>
 
   <div class="card">
-    <h3>지난 무대 <span class="muted small" style="font-weight:400">불러오면 결과 공개 상태로 모니터에 다시 떠요</span></h3>
-    <div class="list hist" id="hist"></div>
+    <h3>점수</h3>
+    <div class="list" id="teamScore" style="margin-bottom:8px"></div>
+    <div class="list" id="scoreList"></div>
   </div>
 
   <div class="card">
