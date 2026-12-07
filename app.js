@@ -373,6 +373,7 @@ function buildHost() {
     <div class="row"><button class="sm" data-scr="stage">현재 무대</button><button class="sm" data-scr="score">점수판</button><button class="sm" data-scr="message">메시지</button><button class="sm" data-scr="lobby">접속 현황</button></div>
     <div class="row" style="margin-top:8px"><input class="grow" id="msg" placeholder="모니터/대기 화면에 띄울 문구"><button class="sm" id="msgBtn">문구 적용</button></div>
     <label class="row small muted" style="margin-top:8px"><input type="checkbox" id="hideScores" style="width:auto"> 플레이어 화면에서 점수 숨기기</label>
+    <label class="row small muted"><input type="checkbox" id="hideSubmit" style="width:auto"> 모니터에서 제출 현황(인원 수·제출자) 숨기기</label>
     <div class="muted small" id="scrNow" style="margin-top:6px"></div>
   </div>
 
@@ -457,6 +458,7 @@ function buildHost() {
   document.querySelectorAll("[data-scr]").forEach(b => b.onclick = () => { set(ref(db, "game/screen"), b.dataset.scr); logAct(`모니터: ${b.textContent}`); });
   $("msgBtn").onclick = () => { set(ref(db, "game/message"), $("msg").value.trim()); logAct("문구 변경"); };
   $("hideScores").onchange = e => set(ref(db, "game/hideScores"), e.target.checked);
+  $("hideSubmit").onchange = e => { set(ref(db, "game/hideSubmit"), e.target.checked); logAct(e.target.checked ? "모니터 제출 현황 숨김" : "모니터 제출 현황 표시"); };
   $("addP").onclick = () => {
     const name = $("newName").value.trim(); if (!name) return;
     let code; do { code = String(Math.floor(1000 + Math.random() * 9000)); } while (S.players[code]);
@@ -565,6 +567,7 @@ function updateHost() {
   $("results").innerHTML = st.type === "idle" ? "" : resultsHTML(false);
   $("scrNow").textContent = `지금 모니터: ${{ stage: "현재 무대", score: "점수판", message: "메시지", lobby: "접속 현황" }[S.game.screen] || "접속 현황"}`;
   $("hideScores").checked = !!S.game.hideScores;
+  $("hideSubmit").checked = !!S.game.hideSubmit;
   if (document.activeElement?.id !== "msg") $("msg").value = S.game.message || "";
   const focusedSet = document.activeElement?.dataset?.setfor;
   if (!focusedSet) $("scoreList").innerHTML = ranked().map((p, i) => `<div class="li"><span class="muted" style="width:1.6em">${i + 1}</span><span class="nm grow">${esc(p.name)} ${tBadge(teamOf(p.code))}</span><b style="color:var(--amber);width:3em;text-align:right">${p.score || 0}</b>
@@ -634,8 +637,8 @@ function renderScreen() {
     const cnt = (st.teamMode ? "팀전 · " : "") + (st.type === "wordle" ? `${U.filter(u => R[u.key]?.done).length} / ${U.length} 완료` : `${U.filter(u => R[u.key]).length} / ${U.length} 제출`);
     body = `<div class="big">${esc(st.title || sub || TYPES[st.type])}</div>${st.title && sub ? `<div class="mid">${esc(sub)}</div>` : ""}
       ${st.timerEnd && !st.revealed && ph === "go" ? `<div class="timer" data-timer></div>` : ""}
-      ${st.revealed ? resultsHTML(true) : ph === "ready" ? `<div class="mid">곧 시작해요</div>` : ph === "count" ? `<div class="countdown" data-count></div>` : `<div class="mid">${cnt}</div><div class="cards subm">${U.map(u => `<div class="cardp ${R[u.key] ? "on" : ""}" style="${unitColor(u.key) ? `border-top-color:${unitColor(u.key)}` : ""}"><span class="nm">${esc(u.name)}</span></div>`).join("")}</div>
-        ${st.type === "wordle" ? `<div class="wres">${U.map(u => { const r = R[u.key] || {}; return `<div class="wp"><div class="wph">${esc(u.name)} <span class="muted">${r.solved ? "정답!" : r.done ? "실패" : ""}</span></div><div class="wmini">${(r.rows || []).map(row => `<div>${row.c.map(c => `<i class="${"xyg"[c]}"></i>`).join("")}</div>`).join("")}</div></div>`; }).join("")}</div>` : ""}
+      ${st.revealed ? resultsHTML(true) : ph === "ready" ? `<div class="mid">곧 시작해요</div>` : ph === "count" ? `<div class="countdown" data-count></div>` : `${S.game.hideSubmit ? `<div class="mid">진행 중</div>` : `<div class="mid">${cnt}</div><div class="cards subm">${U.map(u => `<div class="cardp ${R[u.key] ? "on" : ""}" style="${unitColor(u.key) ? `border-top-color:${unitColor(u.key)}` : ""}"><span class="nm">${esc(u.name)}</span></div>`).join("")}</div>
+        ${st.type === "wordle" ? `<div class="wres">${U.map(u => { const r = R[u.key] || {}; return `<div class="wp"><div class="wph">${esc(u.name)} <span class="muted">${r.solved ? "정답!" : r.done ? "실패" : ""}</span></div><div class="wmini">${(r.rows || []).map(row => `<div>${row.c.map(c => `<i class="${"xyg"[c]}"></i>`).join("")}</div>`).join("")}</div></div>`; }).join("")}</div>` : ""}`}
         ${st.type === "choice" ? tallyHTML(st, null) : ""}`}`;
   } else {
     body = `<div class="big" style="margin-top:6vh">${esc(S.game.message || "곧 시작합니다")}</div><div class="mid">접속 ${P.filter(p => p.online).length} / ${P.length}명</div>
