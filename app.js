@@ -15,8 +15,35 @@ const resp = () => (S.responses[stage().id] || {});
 const playersArr = () => Object.entries(S.players).map(([code, p]) => ({ code, ...p })).sort((a, b) => (a.name || "").localeCompare(b.name || "", "ko"));
 const ranked = () => playersArr().sort((a, b) => (b.score || 0) - (a.score || 0));
 const SHAPES = { circle: "동그라미", triangle: "세모", square: "네모", rect: "긴 직사각형", wave: "물결선", star: "별", heart: "하트", none: "없음" };
-const TYPES = { idle: "대기", buzzer: "버저", choice: "선택지", input: "입력", draw: "그림", timing: "시간 맞추기" };
+const TYPES = { idle: "대기", buzzer: "버저", choice: "선택지", input: "입력", draw: "그림", timing: "시간 맞추기", wordle: "단어 워들" };
 const fmt = ms => (ms / 1000).toFixed(2);
+// ---------- 단어 워들 ----------
+const WKEYS = [["ㅂ", "ㅈ", "ㄷ", "ㄱ", "ㅅ", "ㅛ", "ㅕ", "ㅑ", "BK"], ["ㅁ", "ㄴ", "ㅇ", "ㄹ", "ㅎ", "ㅗ", "ㅓ", "ㅏ", "ㅣ"], ["ㅋ", "ㅌ", "ㅊ", "ㅍ", "ㅠ", "ㅜ", "ㅡ", "OK"]];
+const WSET = new Set(WKEYS.flat().filter(k => k.length === 1));
+const CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+const JUNG = ["ㅏ", "ㅏㅣ", "ㅑ", "ㅑㅣ", "ㅓ", "ㅓㅣ", "ㅕ", "ㅕㅣ", "ㅗ", "ㅗㅏ", "ㅗㅏㅣ", "ㅗㅣ", "ㅛ", "ㅜ", "ㅜㅓ", "ㅜㅓㅣ", "ㅜㅣ", "ㅠ", "ㅡ", "ㅡㅣ", "ㅣ"];
+const JONG = ["", "ㄱ", "ㄱㄱ", "ㄱㅅ", "ㄴ", "ㄴㅈ", "ㄴㅎ", "ㄷ", "ㄹ", "ㄹㄱ", "ㄹㅁ", "ㄹㅂ", "ㄹㅅ", "ㄹㅌ", "ㄹㅍ", "ㄹㅎ", "ㅁ", "ㅂ", "ㅂㅅ", "ㅅ", "ㅅㅅ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ"];
+const SPLITJ = { "ㄲ": "ㄱㄱ", "ㄸ": "ㄷㄷ", "ㅃ": "ㅂㅂ", "ㅆ": "ㅅㅅ", "ㅉ": "ㅈㅈ", "ㅐ": "ㅏㅣ", "ㅒ": "ㅑㅣ", "ㅔ": "ㅓㅣ", "ㅖ": "ㅕㅣ", "ㅘ": "ㅗㅏ", "ㅙ": "ㅗㅏㅣ", "ㅚ": "ㅗㅣ", "ㅝ": "ㅜㅓ", "ㅞ": "ㅜㅓㅣ", "ㅟ": "ㅜㅣ", "ㅢ": "ㅡㅣ", "ㄳ": "ㄱㅅ", "ㄵ": "ㄴㅈ", "ㄶ": "ㄴㅎ", "ㄺ": "ㄹㄱ", "ㄻ": "ㄹㅁ", "ㄼ": "ㄹㅂ", "ㄽ": "ㄹㅅ", "ㄾ": "ㄹㅌ", "ㄿ": "ㄹㅍ", "ㅀ": "ㄹㅎ", "ㅄ": "ㅂㅅ" };
+function toKeys(s) {
+  let out = "";
+  for (const ch of String(s).replace(/\s/g, "")) {
+    const c = ch.codePointAt(0) - 0xAC00;
+    if (c >= 0 && c < 11172) { const ci = CHO[Math.floor(c / 588)]; out += (SPLITJ[ci] || ci) + JUNG[Math.floor((c % 588) / 28)] + JONG[c % 28]; }
+    else out += SPLITJ[ch] || ch;
+  }
+  return [...out];
+}
+// 정답은 화면에 바로 보이지 않게만 살짝 감춰서 저장 (보안용 아님)
+const encAns = k => btoa(unescape(encodeURIComponent(k.join("")))).split("").reverse().join("");
+const decAns = s => { try { return [...decodeURIComponent(escape(atob(String(s || "").split("").reverse().join(""))))]; } catch { return []; } };
+function judge(g, a) {
+  const c = Array(5).fill(0), left = {};
+  a.forEach((x, i) => { if (g[i] === x) c[i] = 2; else left[x] = (left[x] || 0) + 1; });
+  g.forEach((x, i) => { if (c[i] !== 2 && left[x]) { c[i] = 1; left[x]--; } });
+  return c;
+}
+let wbuf = { sid: null, k: [] };
+
 let timingRun = null; // { sid, t0, stopped } - measured locally on the phone, so network delay never affects the record
 
 let listeners = [];
@@ -38,7 +65,7 @@ function start() {
 }
 
 // 적용(배포) → 시작(카운트다운 뒤 동시에 열림)
-const SPLIT = ["buzzer", "choice", "input", "draw", "timing"];
+const SPLIT = ["buzzer", "choice", "input", "draw", "timing", "wordle"];
 const LEAD = 3000; // 시작 버튼 뒤 카운트다운(ms)
 function phase(st) {
   if (!SPLIT.includes(st.type)) return "go";
@@ -114,7 +141,7 @@ function renderPlayer() {
   const st = stage();
   const mine = resp()[code];
   const hideScore = S.game.hideScores;
-  const key = JSON.stringify([st.id, st.type, st.locked, st.revealed, !!mine, mine && mine.v, me.name, hideScore ? 0 : me.score, st.timerEnd, phase(st)]);
+  const key = JSON.stringify([st.id, st.type, st.locked, st.revealed, !!mine, mine && mine.v, me.name, hideScore ? 0 : me.score, st.timerEnd, phase(st), mine && mine.rows ? mine.rows.length : 0]);
   if (key === lastRenderKey) return;
   // keep the stopwatch screen alive while it runs
   if (st.type === "timing" && !mine && !st.locked && timingRun && timingRun.sid === st.id) return;
@@ -156,7 +183,17 @@ function renderPlayer() {
       : ph === "ready" ? `<div class="muted" style="text-align:center">${info}</div>${banner}`
       : `<div class="timer" id="tmDisp"></div><div class="muted" style="text-align:center">${info}</div><button class="buzz" id="tmBtn" disabled>멈춤</button>`}`;
   }
-  if (st.revealed && mine && st.type !== "draw" && st.type !== "timing") body += `<div class="muted" style="text-align:center">결과가 모니터에 공개됐어요</div>`;
+  else if (st.type === "wordle") {
+    const max = st.maxTries || 6, rows = (mine && mine.rows) || [], done = mine && mine.done;
+    if (wbuf.sid !== st.id) wbuf = { sid: st.id, k: [] };
+    const kc = {}; rows.forEach(r => r.k.forEach((k, i) => { kc[k] = Math.max(kc[k] ?? -1, r.c[i]); }));
+    const grid = Array.from({ length: max }, (_, r) => `<div class="wrow">${Array.from({ length: 5 }, (_, i) => rows[r] ? `<div class="wc ${"xyg"[rows[r].c[i]]}">${rows[r].k[i]}</div>` : r === rows.length && !done ? `<div class="wc in" data-wi="${i}"></div>` : `<div class="wc"></div>`).join("")}</div>`).join("");
+    const ans = st.revealed ? `<div class="wans">정답 ${decAns(st.ans).map(k => `<span class="wc g">${k}</span>`).join("")}</div>` : "";
+    body = `${q || `<div class="q">단어 워들</div>`}${timer}${banner}<div class="wgrid" style="--rows:${max}">${grid}</div>${ans}
+      ${done ? `<div class="done-msg">${mine.solved ? `${rows.length}번 만에 정답!` : "기회를 다 썼어요"}</div>`
+      : `<div class="wmsg" id="wmsg"></div><div class="wkeys" id="wkeys">${WKEYS.map(r => `<div class="wkr">${r.map(k => `<button class="wk ${kc[k] != null ? "xyg"[kc[k]] : ""}" data-wk="${k}" ${off || st.locked ? "disabled" : ""}>${k === "BK" ? "←" : k === "OK" ? "입력" : k}</button>`).join("")}</div>`).join("")}</div>`}`;
+  }
+  if (st.revealed && mine && st.type !== "draw" && st.type !== "timing" && st.type !== "wordle") body += `<div class="muted" style="text-align:center">결과가 모니터에 공개됐어요</div>`;
 
   $app.innerHTML = `<div class="player">
     <div class="p-head"><div><div class="name">${esc(me.name)}</div><div class="muted small">코드 ${esc(code)}</div></div><div class="score" id="myScore">${hideScore ? "" : (me.score || 0) + "점"}</div></div>
@@ -173,6 +210,27 @@ function renderPlayer() {
   document.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => submit({ v: Number(b.dataset.opt) }));
   const ib = document.getElementById("inpBtn");
   if (ib) ib.onclick = () => { const v = document.getElementById("inp").value.trim(); if (v) submit({ v }); };
+  const wk = document.getElementById("wkeys");
+  if (wk) {
+    const paint = () => document.querySelectorAll("[data-wi]").forEach(c => { const k = wbuf.k[+c.dataset.wi] || ""; c.textContent = k; c.classList.toggle("f", !!k); });
+    const msg = m => { const el = document.getElementById("wmsg"); if (el) { el.textContent = m; clearTimeout(msg.t); msg.t = setTimeout(() => { el.textContent = ""; }, 1500); } };
+    paint();
+    wk.onclick = e => {
+      const b = e.target.closest("[data-wk]"); if (!b || b.disabled) return;
+      const k = b.dataset.wk, buf = wbuf.k;
+      if (k === "BK") buf.pop();
+      else if (k === "OK") {
+        if (buf.length < 5) return msg("5칸을 모두 채워주세요");
+        const ans = decAns(st.ans); if (ans.length !== 5) return msg("정답이 설정되지 않았어요");
+        const prev = (resp()[code] || {}).rows || [];
+        const c = judge(buf, ans), rows = [...prev, { k: [...buf], c }], solved = c.every(x => x === 2);
+        wbuf.k = [];
+        set(ref(db, `responses/${st.id}/${code}`), { v: solved ? rows.length : 0, rows, solved, done: solved || rows.length >= (st.maxTries || 6), at: serverTimestamp() });
+        if (navigator.vibrate) navigator.vibrate(40);
+      } else if (buf.length < 5) buf.push(k);
+      paint();
+    };
+  }
   const cv = document.getElementById("cv");
   if (cv) setupCanvas(cv, st, code, submit);
   const tb = document.getElementById("tmBtn");
@@ -323,9 +381,15 @@ function buildHost() {
     $("sExtra").innerHTML = t === "choice" ? `<div class="field"><label>선택지 (비워둔 칸은 빠져요, 2~4개)</label>${["상위 50%다", "하위 50%다", "", ""].map((v, i) => `<div class="row" style="margin-top:4px;flex-wrap:nowrap"><span class="k${i}" style="display:inline-grid;place-items:center;width:32px;height:32px;border-radius:8px;color:#fff;font-weight:900;flex:none">${"ABCD"[i]}</span><input class="grow sOpt" value="${v}" placeholder="선택지 ${"ABCD"[i]}"></div>`).join("")}</div>`
       : t === "timing" ? `<div class="grid2"><div class="field"><label>목표 시간(초)</label><input id="sTarget" type="number" value="10" min="1" step="0.5"></div><div class="field"><label>숫자 보여주는 시간(초, 0=처음부터 가림)</label><input id="sShow" type="number" value="3" min="0" step="0.5"></div></div>`
       : t === "draw" ? `<div class="grid2"><div class="field"><label>도형</label><select id="sShape">${Object.entries(SHAPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div><div class="field"><label>카테고리</label><input id="sCat" placeholder="예: 음식"></div></div>`
+      : t === "wordle" ? `<div class="grid2"><div class="field"><label>정답 (단어로 쓰면 낱자로 나눠요 · 5칸)</label><input id="sAns" placeholder="예: 사과 → ㅅㅏㄱㅗㅏ"><div class="small" id="sAnsK"></div></div><div class="field"><label>시도 횟수</label><input id="sMax" type="number" value="6" min="1" max="10"></div></div>`
       : t === "input" ? `<div class="field"><label>입력칸 안내</label><input id="sPh" placeholder="예: 1~15 중 숫자"></div>` : "";
   };
   $("sType").onchange = extra; extra();
+  $("sExtra").addEventListener("input", e => {
+    if (e.target.id !== "sAns") return;
+    const k = toKeys(e.target.value), bad = k.filter(x => !WSET.has(x));
+    $("sAnsK").innerHTML = k.length ? `${k.map(x => `<span class="wc ${WSET.has(x) ? "g" : "x"}" style="width:1.8em;height:1.8em;display:inline-grid;font-size:14px;margin-right:2px">${esc(x)}</span>`).join("")} <span style="color:${k.length === 5 && !bad.length ? "#7ee2ae" : "#ff8a98"}">${k.length}칸${bad.length ? " · 키패드에 없는 글자" : ""}</span>` : "";
+  });
 
   $("sStart").onclick = () => {
     const t = $("sType").value, sec = Number($("sTimer").value) || 0;
@@ -338,6 +402,12 @@ function buildHost() {
     $("sErr").textContent = "";
     if (t === "draw") { st.shape = $("sShape").value; st.category = $("sCat").value.trim(); }
     if (t === "input") st.placeholder = $("sPh").value.trim();
+    if (t === "wordle") {
+      const k = toKeys($("sAns").value);
+      if (k.length !== 5 || k.some(x => !WSET.has(x))) { $("sErr").textContent = "정답은 키패드 낱자 5칸이어야 해요"; return; }
+      st.ans = encAns(k); st.maxTries = Math.min(10, Math.max(1, Number($("sMax").value) || 6));
+      $("sErr").textContent = "";
+    }
     if (SPLIT.includes(t)) { st.started = false; if (sec) st.timerSec = sec; }
     else if (sec) st.timerEnd = now() + sec * 1000;
     update(ref(db, "game"), { stage: st, screen: "stage", [`history/${st.id}`]: st });
@@ -403,6 +473,11 @@ function resultsHTML(forScreen) {
     const sorted = entries.sort((a, b) => Math.abs(a.v - tg) - Math.abs(b.v - tg));
     return `<div class="order">${sorted.map((r, i) => `<div class="o"><b>${i + 1}</b>${esc(r.name)}<span class="ms" style="color:var(--ink);font-weight:800">${fmt(r.v)}초</span><span class="ms" style="margin-left:1.5em;min-width:5em;text-align:right">±${fmt(Math.abs(r.v - tg))}</span></div>`).join("") || `<div class="muted">아직 기록이 없어요</div>`}</div>`;
   }
+  if (st.type === "wordle") {
+    const sorted = entries.sort((a, b) => (b.solved ? 1 : 0) - (a.solved ? 1 : 0) || (a.rows || []).length - (b.rows || []).length || a.at - b.at);
+    return `<div class="wans">정답 ${decAns(st.ans).map(k => `<span class="wc g">${k}</span>`).join("")}</div>
+      <div class="wres">${sorted.map((r, i) => `<div class="wp"><div class="wph"><b>${r.solved ? i + 1 : "-"}</b> ${esc(r.name)} <span class="muted">${r.solved ? r.rows.length + "번" : r.done ? "실패" : "진행 중"}</span></div><div class="wmini">${(r.rows || []).map(row => `<div>${row.c.map((c, j) => `<i class="${"xyg"[c]}">${row.k[j]}</i>`).join("")}</div>`).join("")}</div></div>`).join("") || `<div class="muted">아직 제출이 없어요</div>`}</div>`;
+  }
   if (st.type === "input") {
     return `<div class="order">${entries.sort((a, b) => a.at - b.at).map(r => `<div class="o">${esc(r.name)}<span class="ms" style="color:var(--ink);font-weight:800">${esc(r.v)}</span></div>`).join("")}</div>`;
   }
@@ -433,7 +508,7 @@ function updateHost() {
   const H = Object.values(S.game.history || {}).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
   $("hist").innerHTML = H.map(h => {
     const n = Object.keys(S.responses[h.id] || {}).length, cur = h.id === st.id;
-    const sub = h.type === "choice" ? (h.options || []).join(" / ") : h.type === "draw" ? `${SHAPES[h.shape] || ""}${h.category ? " + " + h.category : ""}` : h.type === "timing" ? `${h.target || 10}초` : "";
+    const sub = h.type === "choice" ? (h.options || []).join(" / ") : h.type === "draw" ? `${SHAPES[h.shape] || ""}${h.category ? " + " + h.category : ""}` : h.type === "timing" ? `${h.target || 10}초` : h.type === "wordle" ? `정답 ${decAns(h.ans).join("")}` : "";
     return `<div class="li"><span class="pill">${TYPES[h.type] || h.type}</span><span class="grow"><span class="nm">${esc(h.title || sub || TYPES[h.type])}</span>${h.title && sub ? `<br><span class="muted small">${esc(sub)}</span>` : ""}</span><span class="muted small" style="white-space:nowrap">${h.startedAt ? new Date(h.startedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) : ""} · ${n}명</span>${cur ? `<span class="pill on">지금</span>` : `<button class="sm" data-load="${h.id}">불러오기</button>`}</div>`;
   }).join("") || `<div class="muted small">무대를 시작하면 여기에 쌓여요</div>`;
   $("log").innerHTML = Object.values(S.log).sort((a, b) => b.at - a.at).slice(0, 40).map(l => `<div>${new Date(l.at).toLocaleTimeString("ko-KR")} · ${esc(l.by)} · ${esc(l.msg)}</div>`).join("");
@@ -485,10 +560,11 @@ function renderScreen() {
     body = `<div class="big" style="margin:auto 0">${esc(S.game.message || "")}</div>`;
   } else if (mode === "stage" && st.type !== "idle") {
     const sub = st.type === "draw" && ph === "go" ? `${SHAPES[st.shape] || ""}${st.category ? " + " + st.category : ""}` : "";
-    const cnt = `${P.filter(p => R[p.code]).length} / ${P.length} 제출`;
+    const cnt = st.type === "wordle" ? `${P.filter(p => R[p.code]?.done).length} / ${P.length} 완료` : `${P.filter(p => R[p.code]).length} / ${P.length} 제출`;
     body = `<div class="big">${esc(st.title || sub || TYPES[st.type])}</div>${st.title && sub ? `<div class="mid">${esc(sub)}</div>` : ""}
       ${st.timerEnd && !st.revealed && ph === "go" ? `<div class="timer" data-timer></div>` : ""}
       ${st.revealed ? resultsHTML(true) : ph === "ready" ? `<div class="mid">곧 시작해요</div>` : ph === "count" ? `<div class="countdown" data-count></div>` : `<div class="mid">${cnt}</div><div style="text-align:center">${P.map(p => `<span class="dot ${R[p.code] ? "on" : ""}" title="${esc(p.name)}"></span>`).join("")}</div>
+        ${st.type === "wordle" ? `<div class="wres">${P.map(p => { const r = R[p.code] || {}; return `<div class="wp"><div class="wph">${esc(p.name)} <span class="muted">${r.solved ? "정답!" : r.done ? "실패" : ""}</span></div><div class="wmini">${(r.rows || []).map(row => `<div>${row.c.map(c => `<i class="${"xyg"[c]}"></i>`).join("")}</div>`).join("")}</div></div>`; }).join("")}</div>` : ""}
         ${st.type === "choice" ? `<div class="tally">${(st.options || []).map((o, i) => `<div class="t"><div class="h"><span class="k k${i % 4}" style="display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:.3em;color:#fff">${String.fromCharCode(65 + i)}</span>${esc(o)}</div></div>`).join("")}</div>` : ""}`}`;
   } else {
     body = `<div class="big" style="margin-top:6vh">${esc(S.game.message || "곧 시작합니다")}</div><div class="mid">접속 ${P.filter(p => p.online).length} / ${P.length}명</div>
