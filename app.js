@@ -284,6 +284,11 @@ function buildHost() {
   </div>
 
   <div class="card">
+    <h3>지난 무대 <span class="muted small" style="font-weight:400">불러오면 결과 공개 상태로 모니터에 다시 떠요</span></h3>
+    <div class="list hist" id="hist"></div>
+  </div>
+
+  <div class="card">
     <h3>진행 기록</h3>
     <div class="log" id="log"></div>
   </div>
@@ -311,7 +316,7 @@ function buildHost() {
     if (t === "draw") { st.shape = $("sShape").value; st.category = $("sCat").value.trim(); }
     if (t === "input") st.placeholder = $("sPh").value.trim();
     if (sec) st.timerEnd = now() + sec * 1000;
-    update(ref(db, "game"), { stage: st, screen: "stage" });
+    update(ref(db, "game"), { stage: st, screen: "stage", [`history/${st.id}`]: st });
     logAct(`${TYPES[t]} 시작${st.title ? ": " + st.title : ""}`);
   };
   $("tStart").onclick = () => { const sec = Number($("addSec").value) || 0; set(ref(db, "game/stage/timerEnd"), sec ? now() + sec * 1000 : null); logAct(`타이머 ${sec}초`); };
@@ -338,6 +343,12 @@ function buildHost() {
     }
     const del = e.target.closest("[data-del]"); if (del && del.dataset.confirm === "1") { remove(ref(db, `players/${del.dataset.del}`)); logAct(`플레이어 삭제: ${S.players[del.dataset.del]?.name}`); }
     else if (del) { del.dataset.confirm = "1"; del.textContent = "한 번 더"; setTimeout(() => { del.dataset.confirm = ""; del.textContent = "삭제"; }, 2500); }
+    const ld = e.target.closest("[data-load]"); if (ld) {
+      const h = (S.game.history || {})[ld.dataset.load]; if (!h) return;
+      const st = { ...h, revealed: true, locked: true }; delete st.timerEnd;
+      update(ref(db, "game"), { stage: st, screen: "stage" });
+      logAct(`지난 무대 불러오기: ${TYPES[h.type]}${h.title ? " " + h.title : ""}`);
+    }
     const sp = e.target.closest("[data-setpt]"); if (sp) {
       const inp = sp.previousElementSibling; const v = Number(inp.value);
       if (!Number.isNaN(v)) { set(ref(db, `players/${sp.dataset.setpt}/score`), v); logAct(`${S.players[sp.dataset.setpt]?.name} 점수 ${v}로 수정`); }
@@ -387,6 +398,12 @@ function updateHost() {
     ${[-5, -1, 1, 3, 5].map(d => `<button class="sm ${d > 0 ? "" : "ghost"}" data-pt="${d}" data-code="${p.code}">${d > 0 ? "+" : ""}${d}</button>`).join("")}
     <input data-setfor="${p.code}" type="number" style="width:64px;padding:6px" placeholder="="><button class="sm ghost" data-setpt="${p.code}">설정</button></div>`).join("") || `<div class="muted small">플레이어를 먼저 추가하세요</div>`;
   $("pList").innerHTML = P.map(p => `<div class="li"><span class="dot ${p.online ? "on" : ""}"></span><span class="nm grow">${esc(p.name)}</span><span class="code">${p.code}</span><button class="sm ghost" data-del="${p.code}">삭제</button></div>`).join("");
+  const H = Object.values(S.game.history || {}).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
+  $("hist").innerHTML = H.map(h => {
+    const n = Object.keys(S.responses[h.id] || {}).length, cur = h.id === st.id;
+    const sub = h.type === "choice" ? (h.options || []).join(" / ") : h.type === "draw" ? `${SHAPES[h.shape] || ""}${h.category ? " + " + h.category : ""}` : h.type === "timing" ? `${h.target || 10}초` : "";
+    return `<div class="li"><span class="pill">${TYPES[h.type] || h.type}</span><span class="grow"><span class="nm">${esc(h.title || sub || TYPES[h.type])}</span>${h.title && sub ? `<br><span class="muted small">${esc(sub)}</span>` : ""}</span><span class="muted small" style="white-space:nowrap">${h.startedAt ? new Date(h.startedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) : ""} · ${n}명</span>${cur ? `<span class="pill on">지금</span>` : `<button class="sm" data-load="${h.id}">불러오기</button>`}</div>`;
+  }).join("") || `<div class="muted small">무대를 시작하면 여기에 쌓여요</div>`;
   $("log").innerHTML = Object.values(S.log).sort((a, b) => b.at - a.at).slice(0, 40).map(l => `<div>${new Date(l.at).toLocaleTimeString("ko-KR")} · ${esc(l.by)} · ${esc(l.msg)}</div>`).join("");
 }
 
