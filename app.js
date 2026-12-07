@@ -405,11 +405,11 @@ function playBuzz() {
   if (!audioCtx) return;
   const t = audioCtx.currentTime, gain = audioCtx.createGain();
   gain.gain.setValueAtTime(0.0001, t);
-  gain.gain.exponentialRampToValueAtTime(0.5, t + 0.02);
-  gain.gain.setValueAtTime(0.5, t + 0.55);
+  gain.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+  gain.gain.setValueAtTime(0.25, t + 0.55);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
   gain.connect(audioCtx.destination);
-  [140, 147].forEach(f => { const o = audioCtx.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.connect(gain); o.start(t); o.stop(t + 0.72); });
+  [523, 784].forEach(f => { const o = audioCtx.createOscillator(); o.type = "square"; o.frequency.value = f; o.connect(gain); o.start(t); o.stop(t + 0.72); });
 }
 
 function renderScreen() {
