@@ -393,10 +393,43 @@ function updateHost() {
 // =================================================================
 // SCREEN (monitor)
 // =================================================================
+// Browsers only allow sound after one click on the page, so the monitor asks for a single click.
+let audioCtx = null, buzzedFor = null;
+const screenBootAt = Date.now();
+document.addEventListener("pointerdown", () => {
+  if (route() !== "screen" || audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  audioCtx.resume(); renderScreen();
+});
+function playBuzz() {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime, gain = audioCtx.createGain();
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(0.5, t + 0.02);
+  gain.gain.setValueAtTime(0.5, t + 0.55);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+  gain.connect(audioCtx.destination);
+  [140, 147].forEach(f => { const o = audioCtx.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.connect(gain); o.start(t); o.stop(t + 0.72); });
+}
+
 function renderScreen() {
   const st = stage(), mode = S.game.screen || "lobby", P = playersArr(), R = resp();
+  // first buzzer press: big name + buzzer sound, once per stage
+  let firstBuzz = null, popNow = false;
+  if (st.type === "buzzer") {
+    firstBuzz = Object.entries(R).map(([code, r]) => ({ code, ...r })).filter(r => typeof r.at === "number").sort((a, b) => a.at - b.at)[0] || null;
+    if (firstBuzz && buzzedFor !== st.id) {
+      buzzedFor = st.id;
+      if (Date.now() - screenBootAt > 2000) { popNow = true; playBuzz(); }
+    }
+  }
   let body = "";
-  if (mode === "score") {
+  if (mode === "stage" && st.type === "buzzer" && !st.revealed) {
+    const nm = firstBuzz ? (S.players[firstBuzz.code]?.name || firstBuzz.code) : "";
+    body = `<div class="big">${esc(st.title || "버저")}</div>
+      ${st.timerEnd && !firstBuzz ? `<div class="timer" data-timer></div>` : ""}
+      ${firstBuzz ? `<div class="buzzwin ${popNow ? "pop" : ""}">${esc(nm)}</div><div class="mid">가장 먼저 눌렀어요</div>` : `<div class="mid" style="margin-top:8vh">누가 먼저 누를까요?</div>`}`;
+  } else if (mode === "score") {
     body = `<div class="big">점수판</div><div class="board">${ranked().map((p, i) => `<div class="r ${i === 0 ? "top1" : ""}"><span class="rk">${i + 1}위</span>${esc(p.name)}<span class="sc">${p.score || 0}</span></div>`).join("")}</div>`;
   } else if (mode === "message") {
     body = `<div class="big" style="margin:auto 0">${esc(S.game.message || "")}</div>`;
@@ -411,7 +444,8 @@ function renderScreen() {
     body = `<div class="big" style="margin-top:6vh">${esc(S.game.message || "곧 시작합니다")}</div><div class="mid">접속 ${P.filter(p => p.online).length} / ${P.length}명</div>
       <div class="board">${P.map(p => `<div class="r"><span class="dot ${p.online ? "on" : ""}"></span>${esc(p.name)}</div>`).join("")}</div>`;
   }
-  $app.innerHTML = `<div class="screen"><div class="top"><span class="brand"><b>뻔</b>블스 플랜</span><span class="muted">${esc(location.host + location.pathname)}</span></div>${body}</div>`;
+  const soundHint = audioCtx ? "" : `<span class="pill red">화면을 한 번 클릭하면 버저음이 켜져요</span>`;
+  $app.innerHTML = `<div class="screen"><div class="top"><span class="brand"><b>뻔</b>블스 플랜</span>${soundHint}<span class="muted">${esc(location.host + location.pathname)}</span></div>${body}</div>`;
   tick();
 }
 
