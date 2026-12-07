@@ -111,3 +111,7 @@ h1,h2,h3{margin:0 0 8px;line-height:1.2}
 .player .stage > button.primary{flex:none}
 .done-msg{font-size:clamp(16px,2.6dvh,20px)}
 .hist{max-height:320px;overflow:auto}
+.countdown{font-size:clamp(64px,16dvh,150px);font-weight:900;text-align:center;color:var(--amber);font-variant-numeric:tabular-nums;line-height:1}
+.screen .countdown{font-size:30vh;margin-top:4vh}
+.wait-msg{text-align:center;color:var(--sub);font-weight:700}
+.timer.cd{color:var(--amber)}
