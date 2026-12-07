@@ -15,7 +15,9 @@ const resp = () => (S.responses[stage().id] || {});
 const playersArr = () => Object.entries(S.players).map(([code, p]) => ({ code, ...p })).sort((a, b) => (a.name || "").localeCompare(b.name || "", "ko"));
 const ranked = () => playersArr().sort((a, b) => (b.score || 0) - (a.score || 0));
 const SHAPES = { circle: "동그라미", triangle: "세모", square: "네모", rect: "긴 직사각형", wave: "물결선", star: "별", heart: "하트", none: "없음" };
-const TYPES = { idle: "대기", buzzer: "버저", choice: "선택지", input: "입력", draw: "그림" };
+const TYPES = { idle: "대기", buzzer: "버저", choice: "선택지", input: "입력", draw: "그림", timing: "시간 맞추기" };
+const fmt = ms => (ms / 1000).toFixed(2);
+let timingRun = null; // { sid, t0, stopped } - measured locally on the phone, so network delay never affects the record
 
 let listeners = [];
 function listen(path, fn) { listeners.push(onValue(ref(db, path), s => fn(s.val()))); }
@@ -97,6 +99,8 @@ function renderPlayer() {
   const hideScore = S.game.hideScores;
   const key = JSON.stringify([st.id, st.type, st.locked, st.revealed, !!mine, mine && mine.v, me.name, hideScore ? 0 : me.score, st.timerEnd]);
   if (key === lastRenderKey) return;
+  // keep the stopwatch screen alive while it runs
+  if (st.type === "timing" && !mine && !st.locked && timingRun && timingRun.sid === st.id) return;
   // keep canvas while drawing
   if (st.type === "draw" && !mine && !st.locked && document.getElementById("cv") && document.getElementById("cv").dataset.sid === st.id) {
     const sc = document.getElementById("myScore"); if (sc) sc.textContent = hideScore ? "" : (me.score || 0) + "점";
@@ -124,7 +128,14 @@ function renderPlayer() {
        <div class="row"><button class="ghost sm" id="clr">지우기</button><input class="grow" id="lbl" placeholder="그림 이름 (예: 도넛)"></div>
        <button class="primary" id="drawBtn">제출</button>`}`;
   }
-  if (st.revealed && mine && st.type !== "draw") body += `<div class="muted" style="text-align:center">결과가 모니터에 공개됐어요</div>`;
+  else if (st.type === "timing") {
+    const tgt = st.target || 10;
+    body = `${q || `<div class="q">${esc(tgt)}초 맞추기</div>`}${mine
+      ? (st.revealed ? `<div class="done-msg">기록 ${fmt(mine.v)}초 · 오차 ${fmt(Math.abs(mine.v - tgt * 1000))}초</div>` : `<div class="done-msg">제출 완료</div><div class="muted" style="text-align:center">결과는 공개할 때 확인할 수 있어요</div>`)
+      : st.locked ? `<div class="done-msg" style="color:var(--red)">마감</div>`
+      : `<div class="timer" id="tmDisp">0.00</div><div class="muted" style="text-align:center">${st.showFor ? esc(st.showFor) + "초 뒤 숫자가 가려져요" : "처음부터 숫자가 가려져요"} · ${esc(tgt)}초라고 생각될 때 멈추세요</div><button class="buzz" id="tmBtn">시작</button>`}`;
+  }
+  if (st.revealed && mine && st.type !== "draw" && st.type !== "timing") body += `<div class="muted" style="text-align:center">결과가 모니터에 공개됐어요</div>`;
 
   $app.innerHTML = `<div class="player">
     <div class="p-head"><div><div class="name">${esc(me.name)}</div><div class="muted small">코드 ${esc(code)}</div></div><div class="score" id="myScore">${hideScore ? "" : (me.score || 0) + "점"}</div></div>
@@ -143,6 +154,28 @@ function renderPlayer() {
   if (ib) ib.onclick = () => { const v = document.getElementById("inp").value.trim(); if (v) submit({ v }); };
   const cv = document.getElementById("cv");
   if (cv) setupCanvas(cv, st, code, submit);
+  const tb = document.getElementById("tmBtn");
+  if (tb) tb.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    const t = performance.now();
+    if (!timingRun || timingRun.sid !== st.id) {
+      timingRun = { sid: st.id, t0: t, stopped: false };
+      tb.textContent = "멈춤";
+      const disp = document.getElementById("tmDisp"), show = (st.showFor || 0) * 1000;
+      const loop = () => {
+        if (!timingRun || timingRun.sid !== st.id || timingRun.stopped || !document.body.contains(disp)) return;
+        const el = performance.now() - timingRun.t0;
+        disp.textContent = el < show ? (el / 1000).toFixed(2) : "?.??";
+        requestAnimationFrame(loop);
+      };
+      loop();
+    } else if (!timingRun.stopped) {
+      timingRun.stopped = true;
+      tb.textContent = "제출 중…"; tb.disabled = true;
+      if (navigator.vibrate) navigator.vibrate(60);
+      submit({ v: Math.round(t - timingRun.t0) });
+    }
+  });
 }
 
 function drawShape(ctx, shape) {
@@ -215,7 +248,7 @@ function buildHost() {
     </div>
     <div class="field" style="margin-top:8px"><label>문제 / 안내 문구</label><input id="sTitle" placeholder="예: 마지막 미니게임 전 나의 순위는?"></div>
     <div id="sExtra" style="margin-top:8px"></div>
-    <div class="row" style="margin-top:10px"><button class="primary" id="sStart">시작</button><span class="muted small">시작하면 모든 플레이어 화면이 바뀌어요</span></div>
+    <div class="row" style="margin-top:10px"><button class="primary" id="sStart">시작</button><span class="muted small">시작하면 모든 플레이어 화면이 바뀌어요</span><span class="small" id="sErr" style="color:#ff8a98"></span></div>
   </div>
 
   <div class="card">
@@ -259,7 +292,8 @@ function buildHost() {
   const $ = id => document.getElementById(id);
   const extra = () => {
     const t = $("sType").value;
-    $("sExtra").innerHTML = t === "choice" ? `<div class="field"><label>선택지 (줄마다 하나, 2~4개)</label><textarea id="sOpts" rows="3">상위 50%다\n하위 50%다</textarea></div>`
+    $("sExtra").innerHTML = t === "choice" ? `<div class="field"><label>선택지 (비워둔 칸은 빠져요, 2~4개)</label>${["상위 50%다", "하위 50%다", "", ""].map((v, i) => `<div class="row" style="margin-top:4px;flex-wrap:nowrap"><span class="k${i}" style="display:inline-grid;place-items:center;width:32px;height:32px;border-radius:8px;color:#fff;font-weight:900;flex:none">${"ABCD"[i]}</span><input class="grow sOpt" value="${v}" placeholder="선택지 ${"ABCD"[i]}"></div>`).join("")}</div>`
+      : t === "timing" ? `<div class="grid2"><div class="field"><label>목표 시간(초)</label><input id="sTarget" type="number" value="10" min="1" step="0.5"></div><div class="field"><label>숫자 보여주는 시간(초, 0=처음부터 가림)</label><input id="sShow" type="number" value="3" min="0" step="0.5"></div></div>`
       : t === "draw" ? `<div class="grid2"><div class="field"><label>도형</label><select id="sShape">${Object.entries(SHAPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div><div class="field"><label>카테고리</label><input id="sCat" placeholder="예: 음식"></div></div>`
       : t === "input" ? `<div class="field"><label>입력칸 안내</label><input id="sPh" placeholder="예: 1~15 중 숫자"></div>` : "";
   };
@@ -268,7 +302,12 @@ function buildHost() {
   $("sStart").onclick = () => {
     const t = $("sType").value, sec = Number($("sTimer").value) || 0;
     const st = { id: "s" + Date.now().toString(36), type: t, title: $("sTitle").value.trim(), locked: false, revealed: false, startedAt: serverTimestamp() };
-    if (t === "choice") st.options = $("sOpts").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 4);
+    if (t === "choice") {
+      st.options = [...document.querySelectorAll(".sOpt")].map(i => i.value.trim()).filter(Boolean);
+      if (st.options.length < 2) { $("sErr").textContent = "선택지를 2개 이상 입력하세요"; return; }
+    }
+    if (t === "timing") { st.target = Number($("sTarget").value) || 10; st.showFor = Math.max(0, Number($("sShow").value) || 0); }
+    $("sErr").textContent = "";
     if (t === "draw") { st.shape = $("sShape").value; st.category = $("sCat").value.trim(); }
     if (t === "input") st.placeholder = $("sPh").value.trim();
     if (sec) st.timerEnd = now() + sec * 1000;
@@ -316,6 +355,11 @@ function resultsHTML(forScreen) {
   if (st.type === "choice") {
     const opts = st.options || [];
     return `<div class="tally">${opts.map((o, i) => { const who = entries.filter(r => r.v === i); return `<div class="t"><div class="h"><span class="k k${i % 4}" style="display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:.3em;color:#fff">${String.fromCharCode(65 + i)}</span>${esc(o)}<span class="grow"></span>${who.length}명</div><div class="names">${who.map(r => esc(r.name)).join(", ")}</div></div>`; }).join("")}</div>`;
+  }
+  if (st.type === "timing") {
+    const tg = (st.target || 10) * 1000;
+    const sorted = entries.sort((a, b) => Math.abs(a.v - tg) - Math.abs(b.v - tg));
+    return `<div class="order">${sorted.map((r, i) => `<div class="o"><b>${i + 1}</b>${esc(r.name)}<span class="ms" style="color:var(--ink);font-weight:800">${fmt(r.v)}초</span><span class="ms" style="margin-left:1.5em;min-width:5em;text-align:right">±${fmt(Math.abs(r.v - tg))}</span></div>`).join("") || `<div class="muted">아직 기록이 없어요</div>`}</div>`;
   }
   if (st.type === "input") {
     return `<div class="order">${entries.sort((a, b) => a.at - b.at).map(r => `<div class="o">${esc(r.name)}<span class="ms" style="color:var(--ink);font-weight:800">${esc(r.v)}</span></div>`).join("")}</div>`;
