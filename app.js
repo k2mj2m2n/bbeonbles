@@ -37,9 +37,25 @@ function start() {
   rerender();
 }
 
+// 적용(배포) → 시작(카운트다운 뒤 동시에 열림)
+const SPLIT = ["buzzer", "choice", "input", "draw", "timing"];
+const LEAD = 3000; // 시작 버튼 뒤 카운트다운(ms)
+function phase(st) {
+  if (!SPLIT.includes(st.type)) return "go";
+  if (!st.started) return "ready";
+  return now() < (st.startAt || 0) ? "count" : "go";
+}
+let goTimer = null;
+function scheduleGo() {
+  clearTimeout(goTimer);
+  const st = stage();
+  if (st.started && now() < (st.startAt || 0)) goTimer = setTimeout(rerender, st.startAt - now() + 5);
+}
+
 let lastRenderKey = "";
 function rerender() {
   const r = route();
+  if (r !== "host") scheduleGo();
   if (r === "host") return renderHost();
   if (r === "screen") return renderScreen();
   if (r === "play") return renderPlayer();
@@ -54,6 +70,7 @@ function tick() {
     el.textContent = t == null ? "" : t;
     el.classList.toggle("low", t != null && t <= 5);
   });
+  document.querySelectorAll("[data-count]").forEach(el => { el.textContent = Math.max(1, Math.ceil(((stage().startAt || 0) - now()) / 1000)); });
 }
 
 // =================================================================
@@ -97,7 +114,7 @@ function renderPlayer() {
   const st = stage();
   const mine = resp()[code];
   const hideScore = S.game.hideScores;
-  const key = JSON.stringify([st.id, st.type, st.locked, st.revealed, !!mine, mine && mine.v, me.name, hideScore ? 0 : me.score, st.timerEnd]);
+  const key = JSON.stringify([st.id, st.type, st.locked, st.revealed, !!mine, mine && mine.v, me.name, hideScore ? 0 : me.score, st.timerEnd, phase(st)]);
   if (key === lastRenderKey) return;
   // keep the stopwatch screen alive while it runs
   if (st.type === "timing" && !mine && !st.locked && timingRun && timingRun.sid === st.id) return;
@@ -109,20 +126,22 @@ function renderPlayer() {
   lastRenderKey = key;
 
   let body = "";
-  const timer = st.timerEnd ? `<div class="timer" data-timer></div>` : "";
+  const ph = phase(st), off = ph !== "go";
+  const timer = st.timerEnd && !off ? `<div class="timer" data-timer></div>` : "";
   const q = st.title ? `<div class="q">${esc(st.title)}</div>` : "";
+  const banner = mine || st.locked ? "" : ph === "ready" ? `<div class="wait-msg">진행자가 시작하면 열려요</div>` : ph === "count" ? `<div class="countdown" data-count></div>` : "";
   if (st.type === "idle" || !st.type) {
     body = `<div class="q">${esc(S.game.message || "잠시 기다려주세요")}</div><div class="muted" style="text-align:center">진행자가 다음 게임을 시작하면 화면이 바뀌어요</div>`;
   } else if (st.type === "buzzer") {
-    body = `${q}${timer}<button class="buzz ${mine ? "done" : ""}" id="buzz" ${mine || st.locked ? "disabled" : ""}>${mine ? "눌렀어요" : "누르기"}</button>`;
+    body = `${q}${timer}${banner}<button class="buzz ${mine ? "done" : ""}" id="buzz" ${mine || st.locked || off ? "disabled" : ""}>${mine ? "눌렀어요" : off ? "대기" : "누르기"}</button>`;
   } else if (st.type === "choice") {
     const opts = st.options || [];
-    body = `${q}${timer}<div class="opts">${opts.map((o, i) => `<button class="opt ${mine && mine.v === i ? "sel" : ""}" data-opt="${i}" ${mine || st.locked ? "disabled" : ""}><span class="k k${i % 4}">${String.fromCharCode(65 + i)}</span>${esc(o)}</button>`).join("")}</div>${mine ? `<div class="done-msg">제출 완료</div>` : ""}`;
+    body = `${q}${timer}${banner}<div class="opts">${opts.map((o, i) => `<button class="opt ${mine && mine.v === i ? "sel" : ""}" data-opt="${i}" ${mine || st.locked || off ? "disabled" : ""}><span class="k k${i % 4}">${String.fromCharCode(65 + i)}</span>${esc(o)}</button>`).join("")}</div>${mine ? `<div class="done-msg">제출 완료</div>` : ""}`;
   } else if (st.type === "input") {
-    body = `${q}${timer}${mine ? `<div class="done-msg">제출 완료: ${esc(mine.v)}</div>` : `<input id="inp" placeholder="${esc(st.placeholder || "답 입력")}" ${st.locked ? "disabled" : ""}><button class="primary" id="inpBtn" ${st.locked ? "disabled" : ""}>제출</button>`}`;
+    body = `${q}${timer}${banner}${mine ? `<div class="done-msg">제출 완료: ${esc(mine.v)}</div>` : `<input id="inp" placeholder="${esc(st.placeholder || "답 입력")}" ${st.locked || off ? "disabled" : ""}><button class="primary" id="inpBtn" ${st.locked || off ? "disabled" : ""}>제출</button>`}`;
   } else if (st.type === "draw") {
     const sub = `${SHAPES[st.shape] || ""}${st.category ? " + " + st.category : ""}`;
-    body = `${q || `<div class="q">${esc(sub)}</div>`}${timer}${mine ? `<div class="done-msg">제출 완료: ${esc(mine.label || "")}</div><div class="canvas-wrap"><img src="${mine.img}" style="width:100%"></div>` :
+    body = off && !mine && !st.locked ? `${q || `<div class="q">그림 주제는 시작과 함께 공개돼요</div>`}${banner}` : `${q || `<div class="q">${esc(sub)}</div>`}${q ? `<div class="muted" style="text-align:center;font-weight:700">${esc(sub)}</div>` : ""}${timer}${mine ? `<div class="done-msg">제출 완료: ${esc(mine.label || "")}</div><div class="canvas-wrap"><img src="${mine.img}" style="width:100%"></div>` :
       st.locked ? `<div class="done-msg" style="color:var(--red)">시간 종료</div>` :
       `<div class="canvas-wrap"><canvas id="cv" data-sid="${st.id}" width="600" height="600"></canvas></div>
        <div class="row"><button class="ghost sm" id="clr">지우기</button><input class="grow" id="lbl" placeholder="그림 이름 (예: 도넛)"></div>
@@ -130,10 +149,12 @@ function renderPlayer() {
   }
   else if (st.type === "timing") {
     const tgt = st.target || 10;
+    const info = `${st.showFor ? esc(st.showFor) + "초 뒤 숫자가 가려져요" : "처음부터 숫자가 가려져요"} · ${esc(tgt)}초라고 생각될 때 멈추세요`;
     body = `${q || `<div class="q">${esc(tgt)}초 맞추기</div>`}${mine
       ? (st.revealed ? `<div class="done-msg">기록 ${fmt(mine.v)}초 · 오차 ${fmt(Math.abs(mine.v - tgt * 1000))}초</div>` : `<div class="done-msg">제출 완료</div><div class="muted" style="text-align:center">결과는 공개할 때 확인할 수 있어요</div>`)
       : st.locked ? `<div class="done-msg" style="color:var(--red)">마감</div>`
-      : `<div class="timer" id="tmDisp">0.00</div><div class="muted" style="text-align:center">${st.showFor ? esc(st.showFor) + "초 뒤 숫자가 가려져요" : "처음부터 숫자가 가려져요"} · ${esc(tgt)}초라고 생각될 때 멈추세요</div><button class="buzz" id="tmBtn">시작</button>`}`;
+      : ph === "ready" ? `<div class="muted" style="text-align:center">${info}</div>${banner}`
+      : `<div class="timer" id="tmDisp"></div><div class="muted" style="text-align:center">${info}</div><button class="buzz" id="tmBtn" disabled>멈춤</button>`}`;
   }
   if (st.revealed && mine && st.type !== "draw" && st.type !== "timing") body += `<div class="muted" style="text-align:center">결과가 모니터에 공개됐어요</div>`;
 
@@ -155,27 +176,28 @@ function renderPlayer() {
   const cv = document.getElementById("cv");
   if (cv) setupCanvas(cv, st, code, submit);
   const tb = document.getElementById("tmBtn");
-  if (tb) tb.addEventListener("pointerdown", e => {
-    e.preventDefault();
-    const t = performance.now();
-    if (!timingRun || timingRun.sid !== st.id) {
-      timingRun = { sid: st.id, t0: t, stopped: false };
-      tb.textContent = "멈춤";
-      const disp = document.getElementById("tmDisp"), show = (st.showFor || 0) * 1000;
-      const loop = () => {
-        if (!timingRun || timingRun.sid !== st.id || timingRun.stopped || !document.body.contains(disp)) return;
-        const el = performance.now() - timingRun.t0;
-        disp.textContent = el < show ? (el / 1000).toFixed(2) : "?.??";
-        requestAnimationFrame(loop);
-      };
-      loop();
-    } else if (!timingRun.stopped) {
+  if (tb) {
+    // 모두 같은 서버 시각(startAt)에 출발. 기록은 폰 안에서 재서 네트워크 지연과 무관
+    timingRun = { sid: st.id, t0: performance.now() + ((st.startAt || 0) - now()), stopped: false };
+    const disp = document.getElementById("tmDisp"), show = (st.showFor || 0) * 1000;
+    const loop = () => {
+      if (!timingRun || timingRun.sid !== st.id || timingRun.stopped || !document.body.contains(disp)) return;
+      const el = performance.now() - timingRun.t0;
+      if (el < 0) { disp.textContent = Math.ceil(-el / 1000); disp.classList.add("cd"); tb.disabled = true; }
+      else { disp.classList.remove("cd"); disp.textContent = el < show ? (el / 1000).toFixed(2) : "?.??"; tb.disabled = false; }
+      requestAnimationFrame(loop);
+    };
+    loop();
+    tb.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      const t = performance.now();
+      if (!timingRun || timingRun.sid !== st.id || timingRun.stopped || t < timingRun.t0) return;
       timingRun.stopped = true;
       tb.textContent = "제출 중…"; tb.disabled = true;
       if (navigator.vibrate) navigator.vibrate(60);
       submit({ v: Math.round(t - timingRun.t0) });
-    }
-  });
+    });
+  }
 }
 
 function drawShape(ctx, shape) {
@@ -248,14 +270,15 @@ function buildHost() {
     </div>
     <div class="field" style="margin-top:8px"><label>문제 / 안내 문구</label><input id="sTitle" placeholder="예: 마지막 미니게임 전 나의 순위는?"></div>
     <div id="sExtra" style="margin-top:8px"></div>
-    <div class="row" style="margin-top:10px"><button class="primary" id="sStart">시작</button><span class="muted small">시작하면 모든 플레이어 화면이 바뀌어요</span><span class="small" id="sErr" style="color:#ff8a98"></span></div>
+    <div class="row" style="margin-top:10px"><button class="primary" id="sStart">적용</button><button class="green goBtn">시작</button><span class="muted small">적용: 모든 화면에 문제 배포 · 시작: 3초 카운트다운 뒤 동시에 열림</span><span class="small" id="sErr" style="color:#ff8a98"></span></div>
   </div>
 
   <div class="card">
     <h3>현재 무대 <span class="pill" id="curType"></span></h3>
     <div id="curInfo" class="muted small"></div>
     <div class="row" style="margin-top:10px">
-      <input id="addSec" type="number" value="20" style="width:80px"><button class="sm" id="tStart">타이머 시작</button>
+      <button class="sm green goBtn">시작</button>
+      <input id="addSec" type="number" value="20" style="width:80px"><button class="sm" id="tStart">남은 시간 설정</button>
       <button class="sm" id="lockBtn">제출 마감</button>
       <button class="sm blue" id="revealBtn">결과 공개</button>
       <button class="sm ghost" id="clearResp">제출 초기화</button>
@@ -315,10 +338,18 @@ function buildHost() {
     $("sErr").textContent = "";
     if (t === "draw") { st.shape = $("sShape").value; st.category = $("sCat").value.trim(); }
     if (t === "input") st.placeholder = $("sPh").value.trim();
-    if (sec) st.timerEnd = now() + sec * 1000;
+    if (SPLIT.includes(t)) { st.started = false; if (sec) st.timerSec = sec; }
+    else if (sec) st.timerEnd = now() + sec * 1000;
     update(ref(db, "game"), { stage: st, screen: "stage", [`history/${st.id}`]: st });
-    logAct(`${TYPES[t]} 시작${st.title ? ": " + st.title : ""}`);
+    logAct(`${TYPES[t]} 적용${st.title ? ": " + st.title : ""}`);
   };
+  document.querySelectorAll(".goBtn").forEach(b => b.onclick = () => {
+    const st = stage(); if (!SPLIT.includes(st.type) || st.started) return;
+    const at = now() + LEAD, u = { "stage/started": true, "stage/startAt": at, screen: "stage" };
+    if (st.timerSec) u["stage/timerEnd"] = at + st.timerSec * 1000;
+    update(ref(db, "game"), u);
+    logAct(`시작: ${TYPES[st.type]}${st.title ? " " + st.title : ""}`);
+  });
   $("tStart").onclick = () => { const sec = Number($("addSec").value) || 0; set(ref(db, "game/stage/timerEnd"), sec ? now() + sec * 1000 : null); logAct(`타이머 ${sec}초`); };
   $("lockBtn").onclick = () => { set(ref(db, "game/stage/locked"), !stage().locked); logAct(stage().locked ? "제출 재개" : "제출 마감"); };
   $("revealBtn").onclick = () => { update(ref(db, "game"), { "stage/revealed": !stage().revealed, "stage/locked": true, screen: "stage" }); logAct(stage().revealed ? "공개 취소" : "결과 공개"); };
@@ -345,7 +376,7 @@ function buildHost() {
     else if (del) { del.dataset.confirm = "1"; del.textContent = "한 번 더"; setTimeout(() => { del.dataset.confirm = ""; del.textContent = "삭제"; }, 2500); }
     const ld = e.target.closest("[data-load]"); if (ld) {
       const h = (S.game.history || {})[ld.dataset.load]; if (!h) return;
-      const st = { ...h, revealed: true, locked: true }; delete st.timerEnd;
+      const st = { ...h, revealed: true, locked: true, started: true, startAt: 0 }; delete st.timerEnd;
       update(ref(db, "game"), { stage: st, screen: "stage" });
       logAct(`지난 무대 불러오기: ${TYPES[h.type]}${h.title ? " " + h.title : ""}`);
     }
@@ -386,8 +417,9 @@ function updateHost() {
   const st = stage(), R = resp(), P = playersArr();
   $("curType").textContent = TYPES[st.type] || "대기";
   const submitted = P.filter(p => R[p.code]);
-  $("curInfo").innerHTML = `${esc(st.title || "")} ${st.locked ? '<span class="pill red">마감</span>' : ""} ${st.revealed ? '<span class="pill on">공개됨</span>' : ""}<br>제출 ${submitted.length}/${P.length} · 미제출: ${P.filter(p => !R[p.code]).map(p => esc(p.name)).join(", ") || "없음"}`;
+  $("curInfo").innerHTML = `${esc(st.title || "")} ${SPLIT.includes(st.type) ? (st.started ? '<span class="pill on">진행 중</span>' : '<span class="pill">시작 전</span>') : ""} ${st.locked ? '<span class="pill red">마감</span>' : ""} ${st.revealed ? '<span class="pill on">공개됨</span>' : ""}<br>제출 ${submitted.length}/${P.length} · 미제출: ${P.filter(p => !R[p.code]).map(p => esc(p.name)).join(", ") || "없음"}`;
   $("lockBtn").textContent = st.locked ? "제출 재개" : "제출 마감";
+  document.querySelectorAll(".goBtn").forEach(b => { b.disabled = !SPLIT.includes(st.type) || !!st.started; b.textContent = st.started && SPLIT.includes(st.type) ? "진행 중" : "시작"; });
   $("revealBtn").textContent = st.revealed ? "공개 취소" : "결과 공개";
   $("results").innerHTML = st.type === "idle" ? "" : resultsHTML(false);
   $("scrNow").textContent = `지금 모니터: ${{ stage: "현재 무대", score: "점수판", message: "메시지", lobby: "접속 현황" }[S.game.screen] || "접속 현황"}`;
@@ -441,21 +473,22 @@ function renderScreen() {
     }
   }
   let body = "";
+  const ph = phase(st);
   if (mode === "stage" && st.type === "buzzer" && !st.revealed) {
     const nm = firstBuzz ? (S.players[firstBuzz.code]?.name || firstBuzz.code) : "";
     body = `<div class="big">${esc(st.title || "버저")}</div>
-      ${st.timerEnd && !firstBuzz ? `<div class="timer" data-timer></div>` : ""}
-      ${firstBuzz ? `<div class="buzzwin ${popNow ? "pop" : ""}">${esc(nm)}</div><div class="mid">가장 먼저 눌렀어요</div>` : `<div class="mid" style="margin-top:8vh">누가 먼저 누를까요?</div>`}`;
+      ${st.timerEnd && !firstBuzz && ph === "go" ? `<div class="timer" data-timer></div>` : ""}
+      ${firstBuzz ? `<div class="buzzwin ${popNow ? "pop" : ""}">${esc(nm)}</div><div class="mid">가장 먼저 눌렀어요</div>` : ph === "ready" ? `<div class="mid" style="margin-top:8vh">곧 시작해요</div>` : ph === "count" ? `<div class="countdown" data-count></div>` : `<div class="mid" style="margin-top:8vh">누가 먼저 누를까요?</div>`}`;
   } else if (mode === "score") {
     body = `<div class="big">점수판</div><div class="board">${ranked().map((p, i) => `<div class="r ${i === 0 ? "top1" : ""}"><span class="rk">${i + 1}위</span>${esc(p.name)}<span class="sc">${p.score || 0}</span></div>`).join("")}</div>`;
   } else if (mode === "message") {
     body = `<div class="big" style="margin:auto 0">${esc(S.game.message || "")}</div>`;
   } else if (mode === "stage" && st.type !== "idle") {
-    const sub = st.type === "draw" ? `${SHAPES[st.shape] || ""}${st.category ? " + " + st.category : ""}` : "";
+    const sub = st.type === "draw" && ph === "go" ? `${SHAPES[st.shape] || ""}${st.category ? " + " + st.category : ""}` : "";
     const cnt = `${P.filter(p => R[p.code]).length} / ${P.length} 제출`;
     body = `<div class="big">${esc(st.title || sub || TYPES[st.type])}</div>${st.title && sub ? `<div class="mid">${esc(sub)}</div>` : ""}
-      ${st.timerEnd && !st.revealed ? `<div class="timer" data-timer></div>` : ""}
-      ${st.revealed ? resultsHTML(true) : `<div class="mid">${cnt}</div><div style="text-align:center">${P.map(p => `<span class="dot ${R[p.code] ? "on" : ""}" title="${esc(p.name)}"></span>`).join("")}</div>
+      ${st.timerEnd && !st.revealed && ph === "go" ? `<div class="timer" data-timer></div>` : ""}
+      ${st.revealed ? resultsHTML(true) : ph === "ready" ? `<div class="mid">곧 시작해요</div>` : ph === "count" ? `<div class="countdown" data-count></div>` : `<div class="mid">${cnt}</div><div style="text-align:center">${P.map(p => `<span class="dot ${R[p.code] ? "on" : ""}" title="${esc(p.name)}"></span>`).join("")}</div>
         ${st.type === "choice" ? `<div class="tally">${(st.options || []).map((o, i) => `<div class="t"><div class="h"><span class="k k${i % 4}" style="display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:.3em;color:#fff">${String.fromCharCode(65 + i)}</span>${esc(o)}</div></div>`).join("")}</div>` : ""}`}`;
   } else {
     body = `<div class="big" style="margin-top:6vh">${esc(S.game.message || "곧 시작합니다")}</div><div class="mid">접속 ${P.filter(p => p.online).length} / ${P.length}명</div>
