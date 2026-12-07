@@ -110,3 +110,4 @@ h1,h2,h3{margin:0 0 8px;line-height:1.2}
 .player .stage > input,.player .stage .row input{padding:8px 12px}
 .player .stage > button.primary{flex:none}
 .done-msg{font-size:clamp(16px,2.6dvh,20px)}
+.hist{max-height:320px;overflow:auto}
