@@ -115,3 +115,27 @@ h1,h2,h3{margin:0 0 8px;line-height:1.2}
 .screen .countdown{font-size:30vh;margin-top:4vh}
 .wait-msg{text-align:center;color:var(--sub);font-weight:700}
 .timer.cd{color:var(--amber)}
+/* 단어 워들 */
+.wgrid{--cell:min(12vw,calc((100dvh - 400px) / var(--rows)),52px);display:grid;gap:clamp(3px,.7dvh,6px);justify-content:center;flex:none}
+.wrow{display:grid;grid-template-columns:repeat(5,var(--cell));gap:clamp(3px,.7dvh,6px)}
+.wc{width:var(--cell);height:var(--cell);border-radius:8px;border:2px solid var(--line);display:grid;place-items:center;font-weight:900;font-size:calc(var(--cell)*.5)}
+.wc.in{border-color:#4a4a52}.wc.in.f{border-color:var(--ink)}
+.wc.g{background:#4caf6d;border-color:#4caf6d;color:#fff}.wc.y{background:#d4a23a;border-color:#d4a23a;color:#fff}.wc.x{background:#3a3a40;border-color:#3a3a40;color:#ddd}
+.wkeys{display:grid;gap:clamp(4px,.8dvh,6px);flex:none}
+.wkr{display:flex;gap:4px;justify-content:center}
+.wk{flex:1;max-width:42px;height:clamp(38px,6.2dvh,52px);padding:0;border-radius:8px;background:#f4f4f5;color:#111;font-size:clamp(15px,4.4vw,19px);font-weight:800}
+.wk.g{background:#4caf6d;color:#fff}.wk.y{background:#d4a23a;color:#fff}.wk.x{background:#9a9aa2;color:#222}
+.wk[data-wk=BK]{background:#f4f4f5;color:#111}.wk[data-wk=OK]{flex:1.7;max-width:76px;background:var(--red);color:#fff;font-size:15px}
+.wmsg{text-align:center;color:#ff8a98;min-height:1.2em;font-size:14px;font-weight:700}
+.wans{display:flex;gap:.35em;align-items:center;justify-content:center;font-weight:900}
+.wans .wc{width:1.9em;height:1.9em;font-size:inherit}
+.wres{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.wp{background:var(--panel2);border-radius:10px;padding:8px}
+.wph{font-size:14px;margin-bottom:4px}.wph b{color:var(--red)}
+.wmini div{display:flex;gap:2px;margin-top:2px}
+.wmini i{font-style:normal;flex:1;aspect-ratio:1;display:grid;place-items:center;border-radius:3px;font-size:12px;font-weight:800;color:#fff;background:#3a3a40}
+.wmini i.g{background:#4caf6d}.wmini i.y{background:#d4a23a}
+.screen .wans{font-size:5vh}
+.screen .wres{grid-template-columns:repeat(auto-fill,minmax(13vw,1fr));gap:1.4vh}
+.screen .wp{background:var(--panel);padding:1.2vh}
+.screen .wph{font-size:2.6vh}.screen .wmini i{font-size:2vh}
