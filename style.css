@@ -245,3 +245,9 @@ h1,h2,h3{margin:0 0 8px;line-height:1.2}
 .editsc{background:none;color:var(--amber);font-weight:900;min-width:3em;text-align:right;padding:4px 6px;border-radius:6px;font-size:16px}
 .editsc:hover{background:var(--panel2);box-shadow:inset 0 0 0 1px var(--line)}
 .li button.sm{flex:none}
+/* 요트 실물 주사위 입력 (진행자) */
+.yhin{background:var(--panel2);border-radius:10px;padding:10px 12px;margin:8px 0}
+.ydin{width:46px!important;height:46px;padding:0!important;text-align:center;font-size:22px;font-weight:900;flex:none}
+.ydin:disabled{opacity:.55}
+.die[data-ytake]{cursor:pointer}
+.ychk{display:flex;flex-direction:column;gap:6px;margin-top:10px}.ychk label{flex-wrap:nowrap;align-items:center}
