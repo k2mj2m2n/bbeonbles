@@ -396,8 +396,9 @@ function buildHost() {
   <div class="card full row"><span class="brand" style="font-size:22px"><b>뻔</b>블스 플랜 · 진행자</span><span class="pill">${esc(hostName())}</span><span class="grow"></span>
     <a href="#/screen" target="_blank"><button class="ghost sm">모니터 열기</button></a></div>
 
+  <div class="hmain">
   <div class="card">
-    <h3>무대 시작</h3>
+    <h3>게임 시작</h3>
     <div class="grid2">
       <div class="field"><label>종류</label><select id="sType">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
       <div class="field"><label>타이머(초, 0=없음)</label><input id="sTimer" type="number" value="0" min="0"></div>
@@ -409,7 +410,7 @@ function buildHost() {
   </div>
 
   <div class="card">
-    <h3>현재 무대 <span class="pill" id="curType"></span></h3>
+    <h3>현재 게임 <span class="pill" id="curType"></span></h3>
     <div id="curInfo" class="muted small"></div>
     <div class="row" style="margin-top:10px">
       <button class="sm green goBtn">시작</button>
@@ -423,40 +424,54 @@ function buildHost() {
   </div>
 
   <div class="card">
-    <h3>모니터 화면</h3>
-    <div class="row"><button class="sm" data-scr="stage">현재 무대</button><button class="sm" data-scr="score">점수판</button><button class="sm" data-scr="message">메시지</button><button class="sm" data-scr="lobby">접속 현황</button></div>
-    <div class="row" style="margin-top:8px"><input class="grow" id="msg" placeholder="모니터/대기 화면에 띄울 문구"><button class="sm" id="msgBtn">문구 적용</button></div>
+    <h3>모니터 화면 제어</h3>
+    <div class="seg"><button data-scr="message">메시지</button><button data-scr="stage">현재 게임</button><button data-scr="score">점수판</button><button data-scr="lobby">접속 현황</button></div>
+    <div class="row" style="margin-top:10px;flex-wrap:nowrap"><input class="grow" id="msg" placeholder="모니터/대기 화면에 띄울 문구"><button class="sm" id="msgBtn">문구 적용</button></div>
     <label class="row small muted" style="margin-top:8px"><input type="checkbox" id="hideScores" style="width:auto"> 플레이어 화면에서 점수 숨기기</label>
     <label class="row small muted"><input type="checkbox" id="hideSubmit" style="width:auto"> 모니터에서 제출 현황(인원 수·제출자) 숨기기</label>
     <div class="muted small" id="scrNow" style="margin-top:6px"></div>
   </div>
 
   <div class="card">
-    <h3>지난 무대 <span class="muted small" style="font-weight:400">불러오면 결과 공개 상태로 모니터에 다시 떠요</span></h3>
-    <div class="list hist" id="hist"></div>
+    <h3>로그</h3>
+    <div class="tabs" data-tabs="log"><button data-tab="hist">지난 무대</button><button data-tab="log">진행 기록</button></div>
+    <div data-pane="log:hist"><div class="muted small" style="margin-bottom:8px">불러오면 결과 공개 상태로 모니터에 다시 떠요</div><div class="list hist" id="hist"></div></div>
+    <div data-pane="log:log"><div class="log" id="log"></div></div>
+  </div>
   </div>
 
+  <div class="hcol side">
   <div class="card">
-    <h3>플레이어 관리</h3>
-    <div class="row"><input class="grow" id="teamName" placeholder="팀 이름 (비우면 자동)"><button class="sm blue" id="mkTeam">팀 만들기</button><button class="sm ghost" id="clrTeams">팀 모두 풀기</button></div>
-    <div class="muted small" id="teamHint" style="margin-top:4px">아래에서 플레이어를 체크하고 팀 만들기를 누르세요</div>
-    <div class="teams" id="teamList"></div>
-    <hr style="border:0;border-top:1px solid var(--line);margin:10px 0">
-    <div class="row"><input class="grow" id="newName" placeholder="이름"><button class="sm green" id="addP">추가</button></div>
-    <div class="list" id="pList" style="margin-top:8px"></div>
+    <h3>플레이어</h3>
+    <div class="tabs" data-tabs="pl"><button data-tab="mgmt">플레이어 관리</button><button data-tab="score">점수</button></div>
+    <div data-pane="pl:mgmt">
+      <div class="row" style="flex-wrap:nowrap"><input class="grow" id="teamName" placeholder="팀 이름 (비우면 자동)"><button class="sm blue" id="mkTeam">팀 만들기</button><button class="sm ghost" id="clrTeams">팀 모두 풀기</button></div>
+      <div class="muted small" id="teamHint" style="margin-top:4px">아래에서 플레이어를 체크하고 팀 만들기를 누르세요</div>
+      <div class="teams" id="teamList"></div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:10px 0">
+      <div class="row" style="flex-wrap:nowrap"><input class="grow" id="newName" placeholder="이름"><button class="sm green" id="addP">추가</button></div>
+      <div class="list" id="pList" style="margin-top:8px"></div>
+    </div>
+    <div data-pane="pl:score">
+      <div class="list" id="teamScore" style="margin-bottom:8px"></div>
+      <div class="list" id="scoreList"></div>
+    </div>
   </div>
-
-  <div class="card">
-    <h3>점수</h3>
-    <div class="list" id="teamScore" style="margin-bottom:8px"></div>
-    <div class="list" id="scoreList"></div>
-  </div>
-
-  <div class="card">
-    <h3>진행 기록</h3>
-    <div class="log" id="log"></div>
   </div>
   </div>`;
+
+  // 탭: 마지막으로 본 탭을 기억
+  const setTab = (g, k) => {
+    document.querySelectorAll(`[data-tabs="${g}"] [data-tab]`).forEach(b => b.classList.toggle("on", b.dataset.tab === k));
+    document.querySelectorAll(`[data-pane^="${g}:"]`).forEach(p => { p.hidden = p.dataset.pane !== `${g}:${k}`; });
+    try { localStorage.setItem("bb_tab_" + g, k); } catch {}
+  };
+  document.querySelectorAll("[data-tabs]").forEach(box => {
+    const g = box.dataset.tabs, first = box.querySelector("[data-tab]").dataset.tab;
+    let saved = null; try { saved = localStorage.getItem("bb_tab_" + g); } catch {}
+    setTab(g, box.querySelector(`[data-tab="${saved}"]`) ? saved : first);
+    box.onclick = e => { const b = e.target.closest("[data-tab]"); if (b) setTab(g, b.dataset.tab); };
+  });
 
   const $ = id => document.getElementById(id);
   const extra = () => {
@@ -583,9 +598,11 @@ function buildHost() {
       update(ref(db, "game"), { stage: st, screen: "stage" });
       logAct(`지난 무대 불러오기: ${TYPES[h.type]}${h.title ? " " + h.title : ""}`);
     }
-    const sp = e.target.closest("[data-setpt]"); if (sp) {
-      const inp = sp.previousElementSibling; const v = Number(inp.value);
-      if (!Number.isNaN(v)) { set(ref(db, `players/${sp.dataset.setpt}/score`), v); logAct(`${S.players[sp.dataset.setpt]?.name} 점수 ${v}로 수정`); }
+    const ed = e.target.closest("[data-edit]"); if (ed) {
+      const c = ed.dataset.edit, cur = S.players[c]?.score || 0;
+      const raw = prompt(`${S.players[c]?.name} 점수를 직접 입력하세요`, cur);
+      const v = raw == null || raw.trim() === "" ? NaN : Number(raw);
+      if (!Number.isNaN(v) && v !== cur) { set(ref(db, `players/${c}/score`), v); logAct(`${S.players[c]?.name} 점수 ${v}로 수정`); }
     }
   });
 }
@@ -645,14 +662,15 @@ function updateHost() {
   document.querySelectorAll(".goBtn").forEach(b => { b.disabled = !SPLIT.includes(st.type) || !!st.started; b.textContent = st.started && SPLIT.includes(st.type) ? "진행 중" : "시작"; });
   $("revealBtn").textContent = st.revealed ? "공개 취소" : "결과 공개";
   $("results").innerHTML = st.type === "idle" ? "" : st.type === "yacht" ? yachtHostHTML(st) : resultsHTML(false);
-  $("scrNow").textContent = `지금 모니터: ${{ stage: "현재 무대", score: "점수판", message: "메시지", lobby: "접속 현황" }[S.game.screen] || "접속 현황"}`;
+  $("scrNow").textContent = `지금 모니터: ${{ stage: "현재 게임", score: "점수판", message: "메시지", lobby: "접속 현황" }[S.game.screen] || "접속 현황"}`;
+  document.querySelectorAll(".seg [data-scr]").forEach(b => b.classList.toggle("on", b.dataset.scr === (S.game.screen || "lobby")));
   $("hideScores").checked = !!S.game.hideScores;
   $("hideSubmit").checked = !!S.game.hideSubmit;
   if (document.activeElement?.id !== "msg") $("msg").value = S.game.message || "";
   const focusedSet = document.activeElement?.dataset?.setfor;
-  if (!focusedSet) $("scoreList").innerHTML = ranked().map((p, i) => `<div class="li"><span class="muted" style="width:1.6em">${i + 1}</span><span class="nm grow">${esc(p.name)} ${tBadge(teamOf(p.code))}</span><b style="color:var(--amber);width:3em;text-align:right">${p.score || 0}</b>
+  if (!focusedSet) $("scoreList").innerHTML = ranked().map((p, i) => `<div class="li"><span class="muted" style="width:1.6em">${i + 1}</span><span class="nm grow">${esc(p.name)} ${tBadge(teamOf(p.code))}</span><button class="editsc" data-edit="${p.code}" title="눌러서 점수 직접 입력">${p.score || 0}</button>
     ${[-5, -1, 1, 3, 5].map(d => `<button class="sm ${d > 0 ? "" : "ghost"}" data-pt="${d}" data-code="${p.code}">${d > 0 ? "+" : ""}${d}</button>`).join("")}
-    <input data-setfor="${p.code}" type="number" style="width:64px;padding:6px" placeholder="="><button class="sm ghost" data-setpt="${p.code}">설정</button></div>`).join("") || `<div class="muted small">플레이어를 먼저 추가하세요</div>`;
+    </div>`).join("") || `<div class="muted small">플레이어를 먼저 추가하세요</div>`;
   const T = teamsArr();
   $("teamList").innerHTML = T.map(x => `<div class="tchip" style="border-color:${tColor(x)}"><b style="color:${tColor(x)}">${esc(x.name)}</b><span class="muted small">${x.codes.map(c => esc(S.players[c].name)).join(", ")}</span><button class="sm ghost" data-unteam="${x.id}">풀기</button></div>`).join("");
   $("teamScore").innerHTML = T.map(x => `<div class="li" style="border-left:4px solid ${tColor(x)}"><span class="nm grow">${esc(x.name)} <span class="muted small" style="font-weight:400">${x.codes.length}명 합계</span></span><b style="color:var(--amber);width:3em;text-align:right">${teamScore(x)}</b>
