@@ -174,3 +174,24 @@ h1,h2,h3{margin:0 0 8px;line-height:1.2}
 .screen .tally .cnt{font-size:6vh}
 .screen .chips{gap:.8vh;margin-top:1.6vh}
 .screen .chip{background:var(--panel2);font-size:2.6vh;padding:.5vh 1vw}
+/* 만국기 */
+.fbig{display:grid;place-items:center;flex:1;min-height:0}
+.fbig img{max-width:100%;max-height:100%;border-radius:8px;box-shadow:0 0 0 1px #ffffff22;object-fit:contain}
+.player .fbig img{width:min(86vw,420px)}
+.fcount{text-align:center;font-weight:900;color:var(--amber);font-size:20px}
+.fgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(4px,1dvh,8px);flex:none}
+.fl{padding:3px;background:var(--panel2);border:3px solid transparent;border-radius:8px;display:grid;place-items:center;aspect-ratio:3/2}
+.fl img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+.fl.sel{border-color:var(--amber);background:#3a2e12}
+.fl.ok{border-color:#4caf6d}.fl.ng{border-color:var(--red)}
+.fshown{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.fshown div{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;width:76px}
+.fshown img{width:100%;border-radius:4px;box-shadow:0 0 0 1px #ffffff22}
+.fpicks{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}
+.fpicks img{width:26px;height:18px;object-fit:cover;border-radius:2px;border:2px solid}
+.fpicks img.ok{border-color:#4caf6d}.fpicks img.ng{border-color:var(--red);opacity:.6}
+.screen .fbig img{height:62vh;width:auto;max-width:90vw}
+.screen .fcount{font-size:5vh}
+.screen .fgrid.scr{grid-template-columns:repeat(9,1fr);gap:1vh;max-width:90vw;margin:0 auto}
+.screen .fshown{flex-wrap:nowrap;justify-content:center;gap:.8vw}.screen .fshown div{flex:1;max-width:8vw;width:auto;font-size:1.9vh}
+.screen .fpicks{flex-wrap:nowrap;gap:.3vw}.screen .fpicks img{width:2vw;height:1.35vw;border-width:.25vw}
