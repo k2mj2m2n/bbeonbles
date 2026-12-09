@@ -251,3 +251,9 @@ h1,h2,h3{margin:0 0 8px;line-height:1.2}
 .ydin:disabled{opacity:.55}
 .die[data-ytake]{cursor:pointer}
 .ychk{display:flex;flex-direction:column;gap:6px;margin-top:10px}.ychk label{flex-wrap:nowrap;align-items:center}
+.ydcell{display:flex;flex-direction:column;align-items:center;gap:4px}
+.ydlab{font-size:11px;color:var(--sub);height:26px;display:grid;place-items:center}
+.ydin.held{outline:3px solid var(--amber);outline-offset:2px}
+.ydhold{background:none;border:1px solid var(--line);color:var(--sub);font-size:11px;padding:4px 0;width:46px;border-radius:6px;font-weight:800}
+.ydhold.on{background:var(--amber);border-color:var(--amber);color:#111}
+button.amber{background:var(--amber);color:#111}
