@@ -514,11 +514,24 @@ function buildHost() {
   resBox.addEventListener("input", e => {
     const el = e.target; if (!el.dataset || el.dataset.yfree == null) return;
     const v = parseInt(el.value.replace(/[^1-6]/g, "").slice(-1)) || 0; el.value = v || "";
-    set(ref(db, `game/yacht/turn/free/${el.dataset.yfree}`), v);
+    const t = Y()?.turn; if (!t) return;
+    yDraftFor(t).free[+el.dataset.yfree] = v;
+    if (yLive()) yApplyDraft(false);
     const all = [...resBox.querySelectorAll("[data-yfree]")], ok = all.every(i => /^[1-6]$/.test(i.value));
     const btn = resBox.querySelector('[data-yhost="phys"]'); if (btn) btn.disabled = !ok;
+    const ab = resBox.querySelector('[data-yhost="papply"]'); if (ab) { ab.className = "sm amber"; ab.textContent = "적용 (아직 안 보임)"; }
     if (v) { const nx = all[all.indexOf(el) + 1]; if (nx) { nx.focus(); nx.select(); } else el.blur(); }
   });
+  resBox.addEventListener("click", e => {
+    const hb = e.target.closest("[data-yheld]"); if (!hb) return;
+    const t = Y()?.turn; if (!t) return;
+    const d = yDraftFor(t), i = +hb.dataset.yheld; d.held[i] = !d.held[i];
+    hb.classList.toggle("on", d.held[i]); hb.textContent = d.held[i] ? "고정됨" : "고정";
+    resBox.querySelector(`[data-yfree="${i}"]`)?.classList.toggle("held", d.held[i]);
+    if (yLive()) yApplyDraft(false);
+    else { const ab = resBox.querySelector('[data-yhost="papply"]'); if (ab) { ab.className = "sm amber"; ab.textContent = "적용 (아직 안 보임)"; } }
+  });
+  resBox.addEventListener("change", e => { if (e.target.id === "yLive") { try { localStorage.setItem("bb_ylive", e.target.checked ? "1" : "0"); } catch {} if (e.target.checked) yApplyDraft(false); updateHost(); } });
   resBox.addEventListener("focusin", e => { if (e.target.dataset && e.target.dataset.yfree != null) e.target.select(); });
   resBox.addEventListener("focusout", () => setTimeout(() => { const a = document.activeElement; if (!(a && a.dataset && a.dataset.yfree != null)) updateHost(); }, 0));
 
@@ -639,7 +652,7 @@ function buildHost() {
     const del = e.target.closest("[data-del]"); if (del && del.dataset.confirm === "1") { remove(ref(db, `players/${del.dataset.del}`)); logAct(`플레이어 삭제: ${S.players[del.dataset.del]?.name}`); }
     else if (del) { del.dataset.confirm = "1"; del.textContent = "한 번 더"; setTimeout(() => { del.dataset.confirm = ""; del.textContent = "삭제"; }, 2500); }
     const yh = e.target.closest("[data-yhost]"); if (yh) {
-      const msg = { redo: "지금 차례를 처음(카드 내기)부터 다시 할까요? 낸 카드는 돌려줘요.", predict: "남은 라운드를 건너뛰고 예측 단계로 갈까요?", done: "", phys: "" }[yh.dataset.yhost];
+      const msg = { redo: "지금 차례를 처음(카드 내기)부터 다시 할까요? 낸 카드는 돌려줘요.", predict: "남은 라운드를 건너뛰고 예측 단계로 갈까요?", done: "", phys: "", papply: "" }[yh.dataset.yhost];
       if (!msg || confirm(msg)) yachtHostAction(yh.dataset.yhost);
     }
     const ld = e.target.closest("[data-load]"); if (ld) {
@@ -882,9 +895,9 @@ function yDiceRow(y, viewer) {
   const hideB = y.settings.reveal === "end" && viewer !== t.code;
   const free = t.rolls > 0 || !y.settings.digital || (t.step !== "card" && t.step !== "roll" && t.step !== "take") ? t.free : [0, 0, 0];
   const cells = [[t.a?.v, t.a?.from ? `${esc(yName(t.a.from))}에게 받음` : t.offer ? `제시 ${t.offer.vals.join("·")}` : "첫 주사위"], [t.b ? (hideB ? "?" : t.b.v) : 0, t.b ? (hideB ? "카드 (비공개)" : `카드 ${yCardLabel(t.b.card)}`) : "카드 대기"],
-    ...free.map((v, i) => [v, t.held?.[i] && y.settings.digital ? "고정" : "굴림"])];
-  return `<div class="ydice">${cells.map(([v, l], i) => `<div class="ycell ${i < 2 ? "fix" : ""}">${dieHTML(v)}<span>${l}</span></div>`).join("")}</div>
-    ${y.settings.digital && t.step === "roll" ? `<div class="ymeta">굴린 횟수 ${t.rolls} / 3</div>` : ""}${!y.settings.digital && t.step === "roll" ? `<div class="ymeta">진행자가 실물 주사위 눈을 입력하는 중</div>` : ""}`;
+    ...free.map((v, i) => [v, t.held?.[i] ? "고정" : "굴림", t.held?.[i] && v ? "held" : ""])];
+  return `<div class="ydice">${cells.map(([v, l, c], i) => `<div class="ycell ${i < 2 ? "fix" : ""} ${c ? "hold" : ""}">${dieHTML(v, c || "")}<span>${l}</span></div>`).join("")}</div>
+    ${y.settings.digital && t.step === "roll" ? `<div class="ymeta">굴린 횟수 ${t.rolls} / 3</div>` : ""}${!y.settings.digital && t.step === "roll" ? `<div class="ymeta">${t.rolls ? `${t.rolls}번째 굴림 · 테두리 = 고정한 주사위` : "진행자가 실물 주사위 눈을 입력하는 중"}</div>` : ""}`;
 }
 function ySheetHTML(code, dice, pick) {
   const sh = ySheet(code), tot = yTotal(sh);
@@ -1034,12 +1047,24 @@ function yachtHostHTML(st) {
   const rows = YCATS.map(([k, label]) => `<tr><td>${label}</td>${y.order.map(c => `<td>${ySheet(c)[k] ?? ""}</td>`).join("")}</tr>`).join("");
   const tots = y.order.map(c => yTotal(ySheet(c)));
   const res = y.phase !== "play" ? Object.fromEntries(yResults(y).map(r => [r.code, r])) : null;
-  const dIn = (v, attrs) => `<input class="ydin" inputmode="numeric" maxlength="1" value="${v >= 1 && v <= 6 ? v : ""}" ${attrs}>`;
-  const phys = y.phase === "play" && t && !y.settings.digital && t.step === "roll" ? `<div class="yhin">
-      <div class="small" style="font-weight:800;margin-bottom:6px">실물 주사위 입력 <span class="muted" style="font-weight:400">· 입력하는 즉시 모니터와 플레이어 화면에 반영돼요 (다시 굴리면 고쳐 쓰세요)</span></div>
-      <div class="row" style="flex-wrap:nowrap;gap:6px">${dIn(t.a?.v, `disabled title="넘겨받은 주사위"`)}${dIn(t.b?.v, `disabled title="카드 주사위"`)}<span class="muted">+</span>${t.free.map((v, i) => dIn(v, `data-yfree="${i}"`)).join("")}
-      <button class="sm blue" data-yhost="phys" ${t.free.every(v => v >= 1 && v <= 6) ? "" : "disabled"}>최종 결과로 확정</button></div>
-      <div class="muted small" style="margin-top:4px">앞의 두 칸은 넘겨받은 주사위 · 카드 주사위라 고정이에요</div></div>` : "";
+  const dIn = (v, attrs) => `<input ${/class=/.test(attrs) ? "" : `class="ydin" `}inputmode="numeric" maxlength="1" value="${v >= 1 && v <= 6 ? v : ""}" ${attrs}>`;
+  let phys = "";
+  if (y.phase === "play" && t && !y.settings.digital && t.step === "roll") {
+    const d = yDraftFor(t), live = yLive(), ok = d.free.every(v => v >= 1 && v <= 6);
+    const dirty = d.free.some((v, i) => (v || 0) !== ((t.free || [])[i] || 0)) || d.held.some((h, i) => !!h !== !!(t.held || [])[i]);
+    const cell = (inp, lab, btn) => `<div class="ydcell">${inp}${btn || `<span class="ydlab">${lab}</span>`}</div>`;
+    phys = `<div class="yhin">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px"><b class="small">실물 주사위 입력</b>
+        <label class="row small" style="flex-wrap:nowrap;gap:6px"><input type="checkbox" id="yLive" ${live ? "checked" : ""} style="width:auto"> 입력 즉시 반영</label></div>
+      <div class="row" style="flex-wrap:nowrap;gap:8px;align-items:flex-start">
+        ${cell(dIn(t.a?.v, `disabled`), "받은 주사위")}${cell(dIn(t.b?.v, `disabled`), "카드")}<span class="muted" style="align-self:center;margin-top:-22px">+</span>
+        ${d.free.map((v, i) => cell(dIn(v, `data-yfree="${i}" class="ydin ${d.held[i] ? "held" : ""}"`), "", `<button class="ydhold ${d.held[i] ? "on" : ""}" data-yheld="${i}">${d.held[i] ? "고정됨" : "고정"}</button>`)).join("")}
+      </div>
+      <div class="row" style="margin-top:8px">
+        ${live ? "" : `<button class="sm ${dirty ? "amber" : "ghost"}" data-yhost="papply">${dirty ? "적용 (아직 안 보임)" : "적용됨"}</button>`}
+        <button class="sm blue" data-yhost="phys" ${ok ? "" : "disabled"}>최종 결과로 확정</button>
+        <span class="muted small">고정: 다시 굴리지 않고 남겨둔 주사위 · 모니터에 테두리로 표시돼요</span></div></div>`;
+  }
   return `<div class="ymeta" style="text-align:left">${status}</div>${phys}
     <div class="row" style="margin:6px 0">${y.phase === "play" ? `<button class="sm ghost" data-yhost="redo">이번 차례 처음부터</button><button class="sm ghost" data-yhost="predict">바로 예측 단계로</button>` : ""}${y.phase === "predict" ? `<button class="sm blue" data-yhost="done">최종 결과 공개</button>` : ""}${y.phase === "done" ? `<button class="sm ghost" data-yhost="predict">예측 단계로 되돌리기</button>` : ""}</div>
     <div style="overflow:auto"><table class="ytable">${head}${rows}
@@ -1057,15 +1082,26 @@ function yachtHostAction(act) {
     if (t.step === "pass") { logAct("요트: 기입 후에는 되돌릴 수 없어요"); return; }
     update(ref(db, "game/yacht"), u); logAct(`요트: ${yName(t.code)} 차례 처음부터 (${st.title || ""})`);
   }
-  if (act === "phys" && y.turn && y.turn.step === "roll") {
-    const vals = [...document.querySelectorAll("[data-yfree]")].map(i => +i.value);
-    if (vals.length !== 3 || !vals.every(v => v >= 1 && v <= 6)) return;
-    update(ref(db, "game/yacht/turn"), { free: vals, step: "score" }); logAct(`요트: ${yName(y.turn.code)} 주사위 ${[y.turn.a?.v, y.turn.b?.v, ...vals].join(" ")} 확정`);
-  }
+  if (act === "phys") yApplyDraft(true);
+  if (act === "papply") yApplyDraft(false);
   if (act === "predict") { update(ref(db, "game/yacht"), { phase: "predict", turn: null }); logAct("요트: 예측 단계"); }
   if (act === "done") { update(ref(db, "game"), { "yacht/phase": "done", "stage/revealed": true, screen: "stage" }); logAct("요트: 최종 결과 공개"); }
 }
 let yOrder = [];
+// 진행자 실물 주사위 입력 초안 (적용을 눌러야 모니터·플레이어에 보임)
+let yDraft = { key: null, free: [0, 0, 0], held: [false, false, false] };
+const yDraftFor = t => { const k = `${t.code}:${t.b?.card || ""}:${t.a?.v || ""}`; if (yDraft.key !== k) yDraft = { key: k, free: [...(t.free || [0, 0, 0])], held: [...(t.held || [false, false, false])] }; return yDraft; };
+const yLive = () => { try { return localStorage.getItem("bb_ylive") === "1"; } catch { return false; } };
+function yApplyDraft(final) {
+  const y = Y(), t = y && y.turn; if (!t || t.step !== "roll") return;
+  const d = yDraftFor(t), free = d.free.map(v => v >= 1 && v <= 6 ? v : 0);
+  if (final && !free.every(Boolean)) return;
+  const changed = free.some((v, i) => v !== (t.free || [])[i]);
+  const u = { free, held: [...d.held], rolls: (t.rolls || 0) + (changed && free.some(Boolean) ? 1 : 0) };
+  if (final) u.step = "score";
+  update(ref(db, "game/yacht/turn"), u);
+  if (final) logAct(`요트: ${yName(t.code)} 주사위 ${[t.a?.v, t.b?.v, ...free].join(" ")} 확정`);
+}
 function drawYOrder() {
   const box = document.getElementById("yOrder"); if (!box) return;
   box.innerHTML = playersArr().map(p => { const i = yOrder.indexOf(p.code); return `<button class="sm ${i >= 0 ? "blue" : "ghost"}" data-yord="${p.code}">${i >= 0 ? i + 1 + ". " : ""}${esc(p.name)}</button>`; }).join("");
