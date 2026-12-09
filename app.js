@@ -74,15 +74,17 @@ const FLAG_SIMILAR = [["id", "mc", "pl", "sg"], ["ie", "ci", "it"], ["td", "ro",
 const flagUrl = (c, w = 320) => `https://flagcdn.com/w${w}/${c}.png`;
 const flagName = c => FLAGS[c] || c.toUpperCase();
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-function makeFlagSet(n, nChoices, hard) {
+function makeFlagSet(n, nChoices, hard, similar = true) {
   const pool = hard ? Object.keys(FLAGS) : FLAG_EASY;
   const shown = shuffle(pool).slice(0, n), set = new Set(shown);
-  const sims = shuffle(shown.flatMap(c => FLAG_SIMILAR.filter(g => g.includes(c)).flat()).filter(x => FLAGS[x] && !set.has(x)));
+  const sims = !similar ? [] : shuffle(shown.flatMap(c => FLAG_SIMILAR.filter(g => g.includes(c)).flat()).filter(x => FLAGS[x] && !set.has(x)));
   for (const c of [...sims, ...shuffle(pool), ...shuffle(Object.keys(FLAGS))]) { if (set.size >= nChoices) break; set.add(c); }
   return { shown, choices: shuffle([...set]) };
 }
 // 진행 단계: -1 시작 전, 0..n-1 n번째 국기 보여주는 중, n 이상 보기에서 고르기
-const flagStep = st => phase(st) !== "go" ? -1 : Math.min((st.shown || []).length, Math.floor((now() - (st.startAt || 0)) / ((st.per || 3) * 1000)));
+const flagTotal = st => (st.shown || []).length * (st.reps || 1); // 반복 횟수만큼 같은 순서로 다시 보여줌
+const flagLabel = (st, step) => { const n = (st.shown || []).length; return `${(st.reps || 1) > 1 ? `${Math.floor(step / n) + 1}회차 · ` : ""}${step % n + 1} / ${n}`; };
+const flagStep = st => phase(st) !== "go" ? -1 : Math.min(flagTotal(st), Math.floor((now() - (st.startAt || 0)) / ((st.per || 3) * 1000)));
 const preloaded = new Set();
 function preloadFlags(st) {
   if (st.type !== "flags" || preloaded.has(st.id)) return; preloaded.add(st.id);
@@ -249,8 +251,8 @@ function renderPlayer() {
     if (st.revealed && mine) body = `${q || `<div class="q">만국기</div>`}<div class="done-msg">${mine.v} / ${pick} 정답</div><div class="fgrid">${(mine.picks || []).map(c => `<div class="fl ${st.shown.includes(c) ? "ok" : "ng"}"><img src="${flagUrl(c, 160)}" alt=""></div>`).join("")}</div>`;
     else if (mine) body = `${q || `<div class="q">만국기</div>`}<div class="done-msg">제출 완료</div><div class="muted" style="text-align:center">결과는 공개할 때 확인할 수 있어요</div>`;
     else if (st.locked) body = `${q}<div class="done-msg" style="color:var(--red)">마감</div>`;
-    else if (step < 0) body = `${q || `<div class="q">만국기</div>`}<div class="muted" style="text-align:center">국기 ${n}개가 ${esc(st.per || 3)}초씩 차례로 나와요.<br>잘 외운 뒤 보기 ${(st.choices || []).length}개 중 나왔던 국기 ${pick}개를 고르세요.</div>${banner}`;
-    else if (step < n) body = `<div class="fcount">${step + 1} / ${n}</div>${st.phoneShow === false ? `<div class="q">모니터를 보세요!</div>` : `<div class="fbig"><img src="${flagUrl(st.shown[step], 320)}" alt=""></div>`}`;
+    else if (step < 0) body = `${q || `<div class="q">만국기</div>`}<div class="muted" style="text-align:center">국기 ${n}개가 ${esc(st.per || 3)}초씩 차례로 나와요${(st.reps || 1) > 1 ? ` (같은 순서로 ${st.reps}번 반복)` : ""}.<br>잘 외운 뒤 보기 ${(st.choices || []).length}개 중 나왔던 국기 ${pick}개를 고르세요.</div>${banner}`;
+    else if (step < flagTotal(st)) body = `<div class="fcount">${flagLabel(st, step)}</div>${st.phoneShow === false ? `<div class="q">모니터를 보세요!</div>` : `<div class="fbig"><img src="${flagUrl(st.shown[step % n], 320)}" alt=""></div>`}`;
     else body = `<div class="q" style="font-size:18px">나왔던 국기 ${pick}개를 고르세요</div>${timer}<div class="fgrid" id="fgrid">${(st.choices || []).map(c => `<button class="fl ${fsel.s.has(c) ? "sel" : ""}" data-fl="${c}"><img src="${flagUrl(c, 160)}" alt=""></button>`).join("")}</div><button class="primary" id="flBtn" disabled>0 / ${pick} 선택</button>`;
   }
   if (myKey !== code && st.type !== "idle") body = `<div class="teamnote">팀전 · ${esc(myTeam.name)} 대표로 한 명만 제출돼요${mine && mine.by && mine.by !== code ? ` · ${esc(S.players[mine.by]?.name || "")}님이 제출` : ""}</div>` + body;
@@ -458,7 +460,7 @@ function buildHost() {
     $("sExtra").innerHTML = t === "choice" ? `<div class="field"><label>선택지 (비워둔 칸은 빠져요, 2~4개)</label>${["상위 50%다", "하위 50%다", "", ""].map((v, i) => `<div class="row" style="margin-top:4px;flex-wrap:nowrap"><span class="k${i}" style="display:inline-grid;place-items:center;width:32px;height:32px;border-radius:8px;color:#fff;font-weight:900;flex:none">${"ABCD"[i]}</span><input class="grow sOpt" value="${v}" placeholder="선택지 ${"ABCD"[i]}"></div>`).join("")}</div>`
       : t === "timing" ? `<div class="grid2"><div class="field"><label>목표 시간(초)</label><input id="sTarget" type="number" value="10" min="1" step="0.5"></div><div class="field"><label>숫자 보여주는 시간(초, 0=처음부터 가림)</label><input id="sShow" type="number" value="3" min="0" step="0.5"></div></div>`
       : t === "draw" ? `<div class="grid2"><div class="field"><label>도형</label><select id="sShape">${Object.entries(SHAPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div><div class="field"><label>카테고리</label><input id="sCat" placeholder="예: 음식"></div></div>`
-      : t === "flags" ? `<div class="grid2"><div class="field"><label>보여줄 국기 수</label><input id="fN" type="number" value="10" min="3" max="20"></div><div class="field"><label>국기당 노출 시간(초)</label><input id="fPer" type="number" value="3" min="0.5" step="0.5"></div><div class="field"><label>보기 수</label><input id="fC" type="number" value="25" min="6" max="40"></div><div class="field"><label>고를 개수</label><input id="fPick" type="number" value="5" min="1" max="20"></div><div class="field"><label>국가 범위</label><select id="fLv"><option value="easy">쉬움 (유명한 나라 50개)</option><option value="hard">어려움 (115개 · 헷갈리는 국기 포함)</option></select></div><label class="row small" style="align-self:end"><input type="checkbox" id="fPhone" checked style="width:auto"> 외우는 국기를 휴대폰에도 보여주기</label></div>`
+      : t === "flags" ? `<div class="grid2"><div class="field"><label>보여줄 국기 수</label><input id="fN" type="number" value="10" min="3" max="20"></div><div class="field"><label>국기당 노출 시간(초)</label><input id="fPer" type="number" value="3" min="0.5" step="0.5"></div><div class="field"><label>반복 횟수 (같은 순서로 다시 보여주기)</label><input id="fRep" type="number" value="1" min="1" max="5"></div><div class="field"><label>보기 수</label><input id="fC" type="number" value="25" min="6" max="40"></div><div class="field"><label>고를 개수</label><input id="fPick" type="number" value="5" min="1" max="20"></div><div class="field"><label>국가 범위</label><select id="fLv"><option value="easy">유명한 나라 50개</option><option value="hard">전체 115개 (덜 유명한 나라 포함)</option></select></div><label class="row small" style="align-self:end"><input type="checkbox" id="fSim" checked style="width:auto"> 보기에 닮은 국기 우선 섞기</label><label class="row small" style="align-self:end"><input type="checkbox" id="fPhone" checked style="width:auto"> 외우는 국기를 휴대폰에도 보여주기</label></div>`
       : t === "wordle" ? `<div class="grid2"><div class="field"><label>정답 (단어로 쓰면 낱자로 나눠요 · 5칸)</label><input id="sAns" placeholder="예: 사과 → ㅅㅏㄱㅗㅏ"><div class="small" id="sAnsK"></div></div><div class="field"><label>시도 횟수</label><input id="sMax" type="number" value="6" min="1" max="10"></div></div>`
       : t === "input" ? `<div class="field"><label>입력칸 안내</label><input id="sPh" placeholder="예: 1~15 중 숫자"></div>` : "";
   };
@@ -483,7 +485,7 @@ function buildHost() {
     if (t === "input") st.placeholder = $("sPh").value.trim();
     if (t === "flags") {
       const n = Math.max(3, Math.min(20, Number($("fN").value) || 10)), nc = Math.max(n, Math.min(40, Number($("fC").value) || 25)), pick = Math.max(1, Math.min(n, Number($("fPick").value) || 5));
-      Object.assign(st, makeFlagSet(n, nc, $("fLv").value === "hard"), { per: Math.max(0.5, Number($("fPer").value) || 3), pick, phoneShow: $("fPhone").checked });
+      Object.assign(st, makeFlagSet(n, nc, $("fLv").value === "hard", $("fSim").checked), { per: Math.max(0.5, Number($("fPer").value) || 3), reps: Math.max(1, Math.min(5, Math.round(Number($("fRep").value) || 1))), pick, phoneShow: $("fPhone").checked });
     }
     if (t === "wordle") {
       const k = toKeys($("sAns").value);
@@ -499,7 +501,7 @@ function buildHost() {
   document.querySelectorAll(".goBtn").forEach(b => b.onclick = () => {
     const st = stage(); if (!SPLIT.includes(st.type) || st.started) return;
     const at = now() + LEAD, u = { "stage/started": true, "stage/startAt": at, screen: "stage" };
-    if (st.timerSec) u["stage/timerEnd"] = at + st.timerSec * 1000 + (st.type === "flags" ? (st.shown || []).length * (st.per || 3) * 1000 : 0); // 만국기는 외우는 시간이 끝난 뒤부터 타이머
+    if (st.timerSec) u["stage/timerEnd"] = at + st.timerSec * 1000 + (st.type === "flags" ? flagTotal(st) * (st.per || 3) * 1000 : 0); // 만국기는 외우는 시간이 끝난 뒤부터 타이머
     update(ref(db, "game"), u);
     logAct(`시작: ${TYPES[st.type]}${st.title ? " " + st.title : ""}`);
   });
@@ -689,9 +691,9 @@ function renderScreen() {
     body = `<div class="big">점수판</div>${scoreBoardHTML()}`;
   } else if (mode === "message") {
     body = `<div class="big" style="margin:auto 0">${esc(S.game.message || "")}</div>`;
-  } else if (mode === "stage" && st.type === "flags" && !st.revealed && flagStep(st) >= 0 && flagStep(st) < (st.shown || []).length) {
+  } else if (mode === "stage" && st.type === "flags" && !st.revealed && flagStep(st) >= 0 && flagStep(st) < flagTotal(st)) {
     const step = flagStep(st);
-    body = `<div class="fcount">${step + 1} / ${st.shown.length}</div><div class="fbig"><img src="${flagUrl(st.shown[step], 640)}" alt=""></div>`;
+    body = `<div class="fcount">${flagLabel(st, step)}</div><div class="fbig"><img src="${flagUrl(st.shown[step % st.shown.length], 640)}" alt=""></div>`;
   } else if (mode === "stage" && st.type !== "idle") {
     preloadFlags(st);
     const sub = st.type === "draw" && ph === "go" ? `${SHAPES[st.shape] || ""}${st.category ? " + " + st.category : ""}` : "";
