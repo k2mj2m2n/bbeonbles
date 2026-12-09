@@ -50,8 +50,8 @@ h1,h2,h3{margin:0 0 8px;line-height:1.2}
 .done-msg{text-align:center;font-size:20px;font-weight:700;color:#7ee2ae}
 
 /* host */
-.host{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;padding:14px;max-width:1400px;margin:0 auto}
-.host .full{grid-column:1/-1}
+.host{display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px;padding:14px;max-width:1920px;margin:0 auto}
+.host .full{flex:1 1 100%}
 @media(max-width:900px){.host{grid-template-columns:1fr}}
 .field{display:grid;gap:4px}
 .field label{font-size:13px;color:var(--sub)}
@@ -223,3 +223,25 @@ h1,h2,h3{margin:0 0 8px;line-height:1.2}
 .ypl{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.ypl .cardp.on{box-shadow:inset 0 0 0 2px var(--amber)}
 .screen .die{--d:14vh}.screen .ycell{font-size:2.2vh;gap:1vh}.screen .ycell span{max-width:18vh}.screen .ydice{gap:2.5vw;margin:2vh 0}
 .screen .ymeta{font-size:2.6vh}.screen .ypl{grid-template-columns:repeat(auto-fill,minmax(18vw,1fr))}
+/* 진행자 3단 레이아웃 (게임 시작·모니터 | 현재 게임·로그 | 플레이어) */
+.hcol{flex:1.6 1 460px;min-width:0;display:flex;flex-direction:column;gap:14px}
+.hcol.side{flex:1.15 1 400px}
+.hcol .card h3{font-size:20px;margin-bottom:12px}
+.tabs{display:flex;gap:18px;border-bottom:1px solid var(--line);margin:-2px 0 12px}
+.tabs button{background:none;padding:6px 0 8px;border-radius:0;color:var(--sub);font-size:16px;font-weight:800;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
+.seg{display:inline-flex;flex-wrap:wrap;background:var(--panel2);border-radius:10px;padding:4px;gap:2px}
+.seg button{background:none;padding:7px 14px;font-size:14px;border-radius:7px;color:var(--ink);font-weight:700}
+.seg button.on{background:#f4f4f5;color:#111}
+.side .li{padding:7px 8px;gap:6px}
+.side #scoreList .li button.sm,.side #teamScore .li button.sm{padding:5px 7px;min-width:30px}
+.side .log{max-height:none}
+[data-pane="log:log"] .log{max-height:420px}
+[data-pane] [hidden],[hidden]{display:none!important}
+.hmain{flex:3.2 1 940px;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch}
+@media(max-width:1100px){.hmain{grid-template-columns:minmax(0,1fr)}}
+.li .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:3.5em}
+.li .tbadge{white-space:nowrap}
+.editsc{background:none;color:var(--amber);font-weight:900;min-width:3em;text-align:right;padding:4px 6px;border-radius:6px;font-size:16px}
+.editsc:hover{background:var(--panel2);box-shadow:inset 0 0 0 1px var(--line)}
+.li button.sm{flex:none}
