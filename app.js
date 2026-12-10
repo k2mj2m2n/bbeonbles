@@ -1201,7 +1201,7 @@ function duelPlayerHTML(code) {
     const mv = dVote(d, code), key = dKey(d);
     if (dsel.key !== key) dsel = { key, pick: null };
     const pick = mv ? mv.pick : dsel.pick, dis = drawer || mv || sub === "over";
-    b = `${pr}<div class="timer" data-dend="${d.voteEnd}"></div><div class="dpair">${dSides(d).map((c, i) => `<button class="opt dopt ${!drawer && pick === c ? "sel" : ""}" data-dpick="${c}" ${dis ? "disabled" : ""}><span class="dhd">${dAB(i)}${dAnon(d) ? "" : `<span class="dlab">${esc(dName(c))}</span>`}</span>${dImgHTML(d, c)}</button>`).join("")}</div>`
+    b = `${pr}<div class="timer" data-dend="${d.voteEnd}"></div><div class="dpair">${dSides(d).map((c, i) => `<button class="opt dopt ${!drawer && pick === c ? "sel" : ""}" data-dpick="${c}" ${dis ? "disabled" : ""}><span class="dhd">${dAB(i)}<span class="dlab">${dAnon(d) ? "익명" : esc(dName(c))}</span></span>${dImgHTML(d, c)}</button>`).join("")}</div>`
       + (drawer ? `<div class="wait-msg">다른 사람들이 투표하는 중이에요</div>` : mv ? `<div class="done-msg">투표 완료</div>` : sub === "over" ? `<div class="done-msg" style="color:var(--red)">시간 종료</div>`
         : `<button class="primary" id="dvote" ${dsel.pick ? "" : "disabled"}>${dsel.pick ? `${"AB"[dSides(d).indexOf(dsel.pick)]}에 투표` : "더 잘 그린 그림을 고르세요"}</button>`);
   } else if (d.phase === "result") {
@@ -1248,7 +1248,7 @@ function duelScreenHTML() {
   if (d.phase === "draw") return head + (sub === "count" ? `<div class="countdown" data-dcount="${d.startAt}"></div>` : `${pr}<div class="timer" data-dend="${d.drawEnd}"></div><div class="mid">${[def, ch].map(c => `${esc(dName(c))} ${dImg(d, c) ? "제출 완료" : "그리는 중"}`).join(" · ")}</div>`) + dRankHTML(d);
   const res = d.phase === "result";
   return head + `${pr}${res ? "" : `<div class="mid">투표 ${n} / ${dVoters(d).length} · <span data-dend="${d.voteEnd}"></span>초</div>`}
-    <div class="dpair big">${dSides(d).map((c, i) => `<div class="dside ${res && d.winner === c ? "win" : ""}"><div class="dhd">${dAB(i)}${res ? `<span class="dlab">${esc(dName(c))} · ${t[c]}표</span>` : dAnon(d) ? "" : `<span class="dlab">${esc(dName(c))}</span>`}</div>${dImgHTML(d, c)}</div>`).join("")}</div>
+    <div class="dpair big">${dSides(d).map((c, i) => `<div class="dside ${res && d.winner === c ? "win" : ""}"><div class="dhd">${dAB(i)}${res ? `<span class="dlab">${esc(dName(c))} · ${t[c]}표</span>` : `<span class="dlab">${dAnon(d) ? "익명" : esc(dName(c))}</span>`}</div>${dImgHTML(d, c)}</div>`).join("")}</div>
     ${res ? `<div class="mid" style="font-weight:900;color:var(--amber)">${d.winner ? `${esc(dName(d.winner))} 승!` : "동점 · 진행자가 정해요"}</div>` : ""}`;
 }
 function duelHostHTML() {
