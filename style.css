@@ -292,3 +292,4 @@ html:has(.player:not(.yscroll)),body:has(.player:not(.yscroll)){overflow:hidden;
 .dhd .k{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;color:#fff;font-weight:900;flex:none}
 .dside .dhd{align-self:stretch}
 .screen .dhd .k{width:5vh;height:5vh;border-radius:1vh;font-size:3vh}
+.player .dopt{gap:10px}.player .dopt .dlab{font-size:16px}
