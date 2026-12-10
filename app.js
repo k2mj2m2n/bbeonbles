@@ -34,7 +34,7 @@ function units(st) {
 }
 const tBadge = t => t ? `<span class="tbadge" style="background:${tColor(t)}">${esc(t.name)}</span>` : "";
 const SHAPES = { circle: "동그라미", triangle: "세모", square: "네모", rect: "긴 직사각형", wave: "물결선", star: "별", heart: "하트", none: "없음" };
-const TYPES = { idle: "대기", buzzer: "버저", choice: "선택지", input: "입력", draw: "그림", timing: "시간 맞추기", wordle: "단어 워들", flags: "만국기", yacht: "요트 다이스" };
+const TYPES = { idle: "대기", buzzer: "버저", choice: "선택지", input: "입력", draw: "그림", timing: "시간 맞추기", wordle: "단어 워들", flags: "만국기", yacht: "요트 다이스", duel: "그림 대결" };
 const fmt = ms => (ms / 1000).toFixed(2);
 // ---------- 단어 워들 ----------
 const WKEYS = [["ㅂ", "ㅈ", "ㄷ", "ㄱ", "ㅅ", "ㅛ", "ㅕ", "ㅑ", "BK"], ["ㅁ", "ㄴ", "ㅇ", "ㄹ", "ㅎ", "ㅗ", "ㅓ", "ㅏ", "ㅣ"], ["ㅋ", "ㅌ", "ㅊ", "ㅍ", "ㅠ", "ㅜ", "ㅡ", "OK"]];
@@ -150,9 +150,10 @@ function tick() {
   document.querySelectorAll("[data-count]").forEach(el => { el.textContent = Math.max(1, Math.ceil(((stage().startAt || 0) - now()) / 1000)); });
   const st = stage(), r = route();
   if (st.type === "flags" && (r === "play" || r === "screen")) { const s = st.id + ":" + flagStep(st); if (s !== lastFlagStep) { lastFlagStep = s; rerender(); } }
+  if (st.type === "duel") duelTick(r);
   // 시간 종료: 플레이어는 지금 상태 그대로 자동 제출, 진행자 화면은 잠시 뒤 자동 마감
   if (r === "play" && st.timerEnd) { if (timeUp(st)) autoSubmit(); renderPlayer(); }
-  if (r === "host" && st.timerEnd && !st.locked && st.type !== "yacht" && st.type !== "idle" && now() >= st.timerEnd + 2000) {
+  if (r === "host" && st.timerEnd && !st.locked && st.type !== "yacht" && st.type !== "duel" && st.type !== "idle" && now() >= st.timerEnd + 2000) {
     const k = st.id + ":" + st.timerEnd;
     if (autoLockDone !== k) { autoLockDone = k; runTransaction(ref(db, "game/stage/locked"), cur => cur ? undefined : true).then(x => { if (x.committed) logAct("시간 종료 · 자동 마감"); }).catch(() => {}); }
   }
@@ -215,10 +216,12 @@ function renderPlayer() {
   const myKey = unitKey(st, code), myTeam = teamOf(code);
   const mine = resp()[myKey];
   const hideScore = S.game.hideScores;
-  const key = JSON.stringify([st.id, st.type, st.locked, st.revealed, !!mine, mine && mine.v, me.name, hideScore ? 0 : me.score, st.timerEnd, timeUp(st), phase(st), mine && mine.rows ? mine.rows.length : 0, myTeam && myTeam.name, myTeam && myTeam.color, st.teamMode, st.type === "flags" ? flagStep(st) : 0, st.type === "yacht" ? JSON.stringify([S.game.yacht, resp()["sheet_" + code], resp()["pred_" + code]]) : 0]);
+  const key = JSON.stringify([st.id, st.type, st.locked, st.revealed, !!mine, mine && mine.v, me.name, hideScore ? 0 : me.score, st.timerEnd, timeUp(st), phase(st), mine && mine.rows ? mine.rows.length : 0, myTeam && myTeam.name, myTeam && myTeam.color, st.teamMode, st.type === "flags" ? flagStep(st) : 0, st.type === "yacht" ? JSON.stringify([S.game.yacht, resp()["sheet_" + code], resp()["pred_" + code]]) : 0, st.type === "duel" ? duelKeyFor(code) : 0]);
   if (key === lastRenderKey) return;
   // 예측 점수 입력 중에는 화면을 새로 그리지 않음
   if (st.type === "yacht" && document.activeElement && document.activeElement.closest && document.activeElement.closest("#ypred") && !resp()["pred_" + code]) return;
+  // 그림 대결: 그리는 동안에는 캔버스를 유지
+  if (st.type === "duel" && duelDrawing(code)) return;
   // keep the stopwatch screen alive while it runs
   if (st.type === "timing" && !mine && !st.locked && timingRun && timingRun.sid === st.id) return;
   // keep canvas while drawing
@@ -285,7 +288,8 @@ function renderPlayer() {
     else body = `<div class="q" style="font-size:18px">나왔던 국기 ${pick}개를 고르세요</div>${timer}<div class="fgrid" id="fgrid">${(st.choices || []).map(c => `<button class="fl ${fsel.s.has(c) ? "sel" : ""}" data-fl="${c}"><img src="${flagUrl(c, 160)}" alt=""></button>`).join("")}</div><button class="primary" id="flBtn" disabled>0 / ${pick} 선택</button>`;
   }
   else if (st.type === "yacht") body = yachtPlayerHTML(code);
-  if (myKey !== code && st.type !== "idle" && st.type !== "yacht") body = `<div class="teamnote">팀전 · ${esc(myTeam.name)} 대표로 한 명만 제출돼요${mine && mine.by && mine.by !== code ? ` · ${esc(S.players[mine.by]?.name || "")}님이 제출` : ""}</div>` + body;
+  else if (st.type === "duel") body = duelPlayerHTML(code);
+  if (myKey !== code && st.type !== "idle" && st.type !== "yacht" && st.type !== "duel") body = `<div class="teamnote">팀전 · ${esc(myTeam.name)} 대표로 한 명만 제출돼요${mine && mine.by && mine.by !== code ? ` · ${esc(S.players[mine.by]?.name || "")}님이 제출` : ""}</div>` + body;
   if (st.revealed && mine && st.type !== "draw" && st.type !== "timing" && st.type !== "wordle") body += `<div class="muted" style="text-align:center">결과가 모니터에 공개됐어요</div>`;
 
   $app.innerHTML = `<div class="player${st.type === "yacht" ? " yscroll" : ""}">
@@ -333,6 +337,7 @@ function renderPlayer() {
     };
   }
   if (st.type === "yacht") yachtPlayerBind(code, st); else $app.onclick = null;
+  if (st.type === "duel") duelPlayerBind(code);
   const fg = document.getElementById("fgrid"), fb = document.getElementById("flBtn");
   if (fg && fb) {
     const pick = st.pick || 5;
@@ -448,7 +453,7 @@ function buildHost() {
   <div class="card">
     <h3>현재 게임 <span class="pill" id="curType"></span></h3>
     <div id="curInfo" class="muted small"></div>
-    <div class="row" style="margin-top:10px">
+    <div class="row" id="stageCtl" style="margin-top:10px">
       <button class="sm green goBtn">시작</button>
       <input id="addSec" type="number" value="20" style="width:80px"><button class="sm" id="tStart">남은 시간 설정</button>
       <button class="sm" id="lockBtn">제출 마감</button>
@@ -533,7 +538,8 @@ function buildHost() {
   });
   resBox.addEventListener("change", e => { if (e.target.id === "yLive") { try { localStorage.setItem("bb_ylive", e.target.checked ? "1" : "0"); } catch {} if (e.target.checked) yApplyDraft(false); updateHost(); } });
   resBox.addEventListener("focusin", e => { if (e.target.dataset && e.target.dataset.yfree != null) e.target.select(); });
-  resBox.addEventListener("focusout", () => setTimeout(() => { const a = document.activeElement; if (!(a && a.dataset && a.dataset.yfree != null)) updateHost(); }, 0));
+  resBox.addEventListener("focusout", e => { if (!e.target.dataset || e.target.dataset.yfree == null) return; setTimeout(() => { const a = document.activeElement; if (!(a && a.dataset && a.dataset.yfree != null)) updateHost(); }, 0); });
+  resBox.addEventListener("input", e => { if (e.target.id === "dPrompt") dDraft = { n: D()?.n, v: e.target.value }; });
 
   const $ = id => document.getElementById(id);
   const extra = () => {
@@ -546,11 +552,19 @@ function buildHost() {
         <div class="field"><label>예측 보너스 (맞힌 1명당)</label><input id="yBonus" type="number" value="15" min="0"></div><div class="field"><label>예측 정답 범위 (±점)</label><input id="yTol" type="number" value="10" min="0"></div>
         </div><div class="ychk"><label class="row small"><input type="checkbox" id="yDigital" style="width:auto"> 앱에서 주사위 굴리기 (끄면 실물 주사위 결과를 입력)</label><label class="row small"><input type="checkbox" id="yJoker" checked style="width:auto"> 조커 카드 사용 (1~6 중 원하는 숫자)</label>
         <label class="row small"><input type="checkbox" id="yShuf" checked style="width:auto"> 라운드마다 차례 순서 섞기 (넘겨받는 사람이 매번 바뀜)</label><label class="row small"><input type="checkbox" id="yOffer" style="width:auto"> 2개 제시 → 받는 사람이 1개 고르기</label></div>`
+      : t === "duel" ? `<div class="field"><label>지금 순위 (누른 순서대로 1위부터 · 다시 누르면 빠져요)</label><div class="row" id="dOrder"></div><div class="row" style="margin-top:6px"><button class="sm ghost" type="button" id="dFill">현재 점수 순으로 채우기</button><button class="sm ghost" type="button" id="dClear">비우기</button></div></div>
+        <div class="grid2" style="margin-top:6px"><div class="field"><label>도전 시작 순위 (비우면 꼴찌부터)</label><input id="dStart" type="number" min="2" placeholder="꼴찌"></div><div class="field"><label>그리기 시간(초)</label><input id="dDraw" type="number" value="30" min="5"></div><div class="field"><label>투표 시간(초)</label><input id="dVote" type="number" value="15" min="5"></div></div>
+        <div class="field"><label>제시어 목록 (한 줄에 하나 · 대결 순서대로 써요 · 진행 중에 바꿔 써도 돼요)</label><textarea id="dPrompts" rows="4" placeholder="예) 산타&#10;고양이&#10;붕어빵"></textarea></div>`
       : t === "flags" ? `<div class="grid2"><div class="field"><label>보여줄 국기 수</label><input id="fN" type="number" value="10" min="3" max="20"></div><div class="field"><label>국기당 노출 시간(초)</label><input id="fPer" type="number" value="3" min="0.5" step="0.5"></div><div class="field"><label>반복 횟수 (같은 순서로 다시 보여주기)</label><input id="fRep" type="number" value="1" min="1" max="5"></div><div class="field"><label>보기 수</label><input id="fC" type="number" value="25" min="6" max="40"></div><div class="field"><label>고를 개수</label><input id="fPick" type="number" value="5" min="1" max="20"></div><div class="field"><label>국가 범위</label><select id="fLv"><option value="easy">유명한 나라 50개</option><option value="hard">전체 115개 (덜 유명한 나라 포함)</option></select></div><label class="row small" style="align-self:end"><input type="checkbox" id="fSim" checked style="width:auto"> 보기에 닮은 국기 우선 섞기</label><label class="row small" style="align-self:end"><input type="checkbox" id="fPhone" checked style="width:auto"> 외우는 국기를 휴대폰에도 보여주기</label></div>`
       : t === "wordle" ? `<div class="grid2"><div class="field"><label>정답 (단어로 쓰면 낱자로 나눠요 · 5칸)</label><input id="sAns" placeholder="예: 사과 → ㅅㅏㄱㅗㅏ"><div class="small" id="sAnsK"></div></div><div class="field"><label>시도 횟수</label><input id="sMax" type="number" value="6" min="1" max="10"></div></div>`
       : t === "input" ? `<div class="field"><label>입력칸 안내</label><input id="sPh" placeholder="예: 1~15 중 숫자"></div>` : "";
   };
-  $("sType").onchange = () => { extra(); drawYOrder(); }; extra(); drawYOrder();
+  $("sType").onchange = () => { extra(); drawYOrder(); drawDOrder(); }; extra(); drawYOrder(); drawDOrder();
+  $("sExtra").addEventListener("click", e => {
+    if (e.target.id === "dFill") { dOrd = ranked().map(p => p.code); return drawDOrder(); }
+    if (e.target.id === "dClear") { dOrd = []; return drawDOrder(); }
+    const db_ = e.target.closest("[data-dord]"); if (db_) { const c = db_.dataset.dord, i = dOrd.indexOf(c); if (i >= 0) dOrd.splice(i, 1); else dOrd.push(c); return drawDOrder(); }
+  });
   $("sExtra").addEventListener("click", e => { const b = e.target.closest("[data-yord]"); if (!b) return; const c = b.dataset.yord, i = yOrder.indexOf(c); if (i >= 0) yOrder.splice(i, 1); else yOrder.push(c); drawYOrder(); });
   $("sExtra").addEventListener("input", e => {
     if (e.target.id !== "sAns") return;
@@ -587,9 +601,16 @@ function buildHost() {
       st.ans = encAns(k); st.maxTries = Math.min(10, Math.max(1, Number($("sMax").value) || 6));
       $("sErr").textContent = "";
     }
+    let dInit = null;
+    if (t === "duel") {
+      const rank = dOrd.filter(c => S.players[c]);
+      if (rank.length < 2) { $("sErr").textContent = "참가자를 2명 이상 순위대로 눌러주세요"; return; }
+      dInit = duelInit(rank, { start: Number($("dStart").value) || rank.length, drawSec: Math.max(5, Number($("dDraw").value) || 30), voteSec: Math.max(5, Number($("dVote").value) || 15), prompts: $("dPrompts").value.split("\n").map(x => x.trim()).filter(Boolean) });
+      st.title = st.title || "순위 도장깨기 · 그림 대결"; $("sErr").textContent = "";
+    }
     if (SPLIT.includes(t)) { st.started = false; if (sec) st.timerSec = sec; }
-    else if (sec) st.timerEnd = now() + sec * 1000;
-    update(ref(db, "game"), { stage: st, screen: "stage", [`history/${st.id}`]: st, ...(yInit ? { yacht: yInit } : {}) });
+    else if (sec && t !== "duel") st.timerEnd = now() + sec * 1000;
+    update(ref(db, "game"), { stage: st, screen: "stage", [`history/${st.id}`]: st, ...(yInit ? { yacht: yInit } : {}), ...(dInit ? { duel: dInit } : {}) });
     logAct(`${TYPES[t]} 적용${st.title ? ": " + st.title : ""}`);
   };
   document.querySelectorAll(".goBtn").forEach(b => b.onclick = () => {
@@ -651,6 +672,10 @@ function buildHost() {
     const ut = e.target.closest("[data-unteam]"); if (ut) { const nm = (S.game.teams || {})[ut.dataset.unteam]?.name; remove(ref(db, `game/teams/${ut.dataset.unteam}`)); logAct(`팀 풀기: ${nm}`); }
     const del = e.target.closest("[data-del]"); if (del && del.dataset.confirm === "1") { remove(ref(db, `players/${del.dataset.del}`)); logAct(`플레이어 삭제: ${S.players[del.dataset.del]?.name}`); }
     else if (del) { del.dataset.confirm = "1"; del.textContent = "한 번 더"; setTimeout(() => { del.dataset.confirm = ""; del.textContent = "삭제"; }, 2500); }
+    const dh = e.target.closest("[data-dhost]"); if (dh && !dh.disabled) {
+      const a = dh.dataset.dhost;
+      if (a !== "redo" || confirm("이번 대결을 처음부터 다시 할까요? 그린 그림과 투표는 무효가 돼요")) duelHostAction(a, dh.dataset.arg);
+    }
     const yh = e.target.closest("[data-yhost]"); if (yh) {
       const msg = { redo: "지금 차례를 처음(카드 내기)부터 다시 할까요? 낸 카드는 돌려줘요.", predict: "남은 라운드를 건너뛰고 예측 단계로 갈까요?", done: "", phys: "", papply: "" }[yh.dataset.yhost];
       if (!msg || confirm(msg)) yachtHostAction(yh.dataset.yhost);
@@ -721,10 +746,13 @@ function updateHost() {
   $("curType").textContent = TYPES[st.type] || "대기";
   const U = units(st), submitted = U.filter(u => R[u.key]);
   $("curInfo").innerHTML = `${esc(st.title || "")} ${st.teamMode ? '<span class="pill" style="color:#9ec1ff">팀전</span>' : ""} ${SPLIT.includes(st.type) ? (st.started ? '<span class="pill on">진행 중</span>' : '<span class="pill">시작 전</span>') : ""} ${st.locked ? '<span class="pill red">마감</span>' : ""} ${st.revealed ? '<span class="pill on">공개됨</span>' : ""}<br>제출 ${submitted.length}/${U.length} · 미제출: ${U.filter(u => !R[u.key]).map(u => esc(u.name)).join(", ") || "없음"}`;
+  if (st.type === "duel") $("curInfo").innerHTML = esc(st.title || "");
+  document.querySelectorAll("#stageCtl > :not(#idleBtn)").forEach(el => { el.hidden = st.type === "duel"; });
   $("lockBtn").textContent = st.locked ? "제출 재개" : "제출 마감";
   document.querySelectorAll(".goBtn").forEach(b => { b.disabled = !SPLIT.includes(st.type) || !!st.started; b.textContent = st.started && SPLIT.includes(st.type) ? "진행 중" : "시작"; });
   $("revealBtn").textContent = st.revealed ? "공개 취소" : "결과 공개";
-  if (!(st.type === "yacht" && document.activeElement && document.activeElement.dataset && document.activeElement.dataset.yfree != null)) $("results").innerHTML = st.type === "idle" ? "" : st.type === "yacht" ? yachtHostHTML(st) : resultsHTML(false);
+  const ae = document.activeElement;
+  if (!(st.type === "yacht" && ae && ae.dataset && ae.dataset.yfree != null) && !(st.type === "duel" && ae && ae.id === "dPrompt")) $("results").innerHTML = st.type === "idle" ? "" : st.type === "yacht" ? yachtHostHTML(st) : st.type === "duel" ? duelHostHTML() : resultsHTML(false);
   $("scrNow").textContent = `지금 모니터: ${{ stage: "현재 게임", score: "점수판", message: "메시지", lobby: "접속 현황" }[S.game.screen] || "접속 현황"}`;
   document.querySelectorAll(".seg [data-scr]").forEach(b => b.classList.toggle("on", b.dataset.scr === (S.game.screen || "lobby")));
   $("hideScores").checked = !!S.game.hideScores;
@@ -794,6 +822,8 @@ function renderScreen() {
     body = `<div class="big" style="margin:auto 0">${esc(S.game.message || "")}</div>`;
   } else if (mode === "stage" && st.type === "yacht") {
     body = yachtScreenHTML(st);
+  } else if (mode === "stage" && st.type === "duel") {
+    body = duelScreenHTML();
   } else if (mode === "stage" && st.type === "flags" && !st.revealed && flagStep(st) >= 0 && flagStep(st) < flagTotal(st)) {
     const step = flagStep(st);
     body = `<div class="fcount">${flagLabel(st, step)}</div><div class="fbig"><img src="${flagUrl(st.shown[step % st.shown.length], 640)}" alt=""></div>`;
@@ -1105,6 +1135,197 @@ function yApplyDraft(final) {
 function drawYOrder() {
   const box = document.getElementById("yOrder"); if (!box) return;
   box.innerHTML = playersArr().map(p => { const i = yOrder.indexOf(p.code); return `<button class="sm ${i >= 0 ? "blue" : "ghost"}" data-yord="${p.code}">${i >= 0 ? i + 1 + ". " : ""}${esc(p.name)}</button>`; }).join("");
+}
+
+// =================================================================
+// 그림 대결 (양자택일 ⑦ 순위 도장깨기)
+// 상태: game/duel · 그림: responses/{무대}/d{n}_{코드} · 투표: responses/{무대}/v{n}_{코드}
+// rank = 지금 순위(1위부터). 대결은 rank[k](방어) vs rank[k+1](도전).
+// 이긴 사람이 rank[k]에 앉아 바로 위(k-1)와 다시 대결, 진 사람은 k+2위로 확정
+// =================================================================
+const D = () => S.game.duel || null;
+const dName = c => S.players[c]?.name || c;
+const dPair = d => [d.rank[d.k], d.rank[d.k + 1]]; // [방어, 도전]
+const dSides = d => { const p = dPair(d); return d.swap ? [p[1], p[0]] : p; }; // 투표 화면의 1번/2번 (이름 없이 무작위 배치)
+const dKey = d => stage().id + ":" + d.n;
+const dNo = d => (d.log || []).length + 1;
+const dImg = (d, c) => resp()[`d${d.n}_${c}`];
+const dVote = (d, c) => resp()[`v${d.n}_${c}`];
+const dVoters = d => { const p = dPair(d); return playersArr().map(x => x.code).filter(c => !p.includes(c)); };
+function dTally(d) { const p = dPair(d), t = { [p[0]]: 0, [p[1]]: 0 }; let n = 0; dVoters(d).forEach(c => { const v = dVote(d, c); if (v && t[v.pick] != null) { t[v.pick]++; n++; } }); return { t, n }; }
+// 세부 단계: count(카운트다운) → draw → over(시간 끝) / vote → over
+const dSub = d => d.phase === "draw" ? (now() < d.startAt ? "count" : now() < d.drawEnd ? "draw" : "over") : d.phase === "vote" ? (now() < d.voteEnd ? "vote" : "over") : d.phase;
+let dOrd = [], dsel = { key: null, pick: null }, dDraft = { n: null, v: "" }, dAuto = "", lastDuelScr = "", lastDuelHost = "";
+function duelInit(rank, s) {
+  const start = Math.min(rank.length, Math.max(2, Math.round(s.start) || rank.length));
+  const fixed = {}; rank.forEach((c, i) => { if (i >= start) fixed[c] = i + 1; }); // 시작 순위 아래는 그대로 확정
+  return { rank, k: start - 2, n: 1, phase: "ready", prompts: s.prompts, pi: 0, drawSec: s.drawSec, voteSec: s.voteSec, fixed, log: [] };
+}
+function duelKeyFor(code) {
+  const d = D(); if (!d) return "none";
+  if (d.phase === "done") return JSON.stringify([d.phase, d.rank, d.fixed]);
+  const [a, b] = dPair(d), res = d.phase === "result" ? dTally(d) : null;
+  return JSON.stringify([d.phase, dSub(d), d.n, d.k, d.rank, d.fixed, d.prompt, d.winner, d.swap, !!dImg(d, a), !!dImg(d, b), dVote(d, code)?.pick || null, res]);
+}
+const duelDrawing = code => { const d = D(), cv = document.getElementById("dcv"); return !!(d && cv && d.phase === "draw" && dSub(d) === "draw" && cv.dataset.dk === dKey(d) && !dImg(d, code)); };
+function dRankHTML(d) {
+  const done = d.phase === "done", cur = done ? [] : dPair(d), fx = d.fixed || {};
+  return `<div class="cards dlad">${d.rank.map((c, i) => { const f = fx[c], on = cur.includes(c);
+    if (done) return `<div class="cardp ${i < 2 ? "on" : ""}"><span class="sub">${i + 1}위${i < 2 ? " · 결승 직행" : ""}</span><span class="nm">${esc(dName(c))}</span></div>`;
+    return `<div class="cardp ${f ? "fix" : on ? "on" : ""}"><span class="sub">${i + 1}위${f ? " 확정" : on ? (c === cur[1] ? " · 도전" : " · 방어") : ""}</span><span class="nm">${esc(dName(c))}</span></div>`; }).join("")}</div>`;
+}
+const dImgHTML = (d, c) => { const im = dImg(d, c); return im ? `<img src="${im.img}" alt="">` : `<span class="dnone">그림 없음</span>`; };
+function duelPlayerHTML(code) {
+  const d = D(); if (!d) return `<div class="q">그림 대결</div><div class="wait-msg">준비 중</div>`;
+  const myRank = d.rank.indexOf(code) + 1;
+  if (d.phase === "done") return `<div class="q">도장깨기 끝</div>${myRank ? `<div class="done-msg">최종 ${myRank}위</div>` : ""}${dRankHTML(d)}`;
+  const [def, ch] = dPair(d), drawer = code === def || code === ch, sub = dSub(d), fx = (d.fixed || {})[code];
+  const role = drawer ? `<div class="drole draw">그리기 · vs ${esc(dName(code === def ? ch : def))}</div>` : `<div class="drole vote">투표하기</div>`;
+  const info = `<div class="muted small" style="text-align:center">대결 #${dNo(d)} · ${esc(dName(def))} vs ${esc(dName(ch))}${myRank ? ` · 나는 지금 ${myRank}위${fx ? " 확정" : ""}` : ""}</div>`;
+  const pr = d.prompt ? `<div class="q">제시어 · ${esc(d.prompt)}</div>` : "";
+  let b = "";
+  if (d.phase === "ready") b = drawer ? `<div class="q">곧 그림 대결이에요</div><div class="wait-msg">제시어는 시작과 함께 공개돼요</div>` : `<div class="q">${esc(dName(def))} vs ${esc(dName(ch))}</div><div class="wait-msg">두 사람이 그리고 나면 더 잘 그린 그림에 투표해요</div>`;
+  else if (d.phase === "draw") {
+    if (sub === "count") b = `<div class="countdown" data-dcount="${d.startAt}"></div>`;
+    else if (drawer) {
+      const mine = dImg(d, code);
+      b = mine ? `${pr}<div class="done-msg">제출 완료</div><div class="canvas-wrap"><img src="${mine.img}" style="width:100%"></div>`
+        : sub === "over" ? `${pr}<div class="done-msg" style="color:var(--red)">시간 종료</div>`
+        : `${pr}<div class="timer" data-dend="${d.drawEnd}"></div><div class="canvas-wrap"><canvas id="dcv" width="600" height="600" data-dk="${dKey(d)}"></canvas></div><div class="row dbtns"><button class="ghost" id="dclr">지우기</button><button class="primary grow" id="dsend">제출</button></div>`;
+    } else b = `${pr}<div class="timer" data-dend="${d.drawEnd}"></div><div class="wait-msg">두 사람이 그리는 중이에요</div>`;
+  } else if (d.phase === "vote") {
+    const mv = dVote(d, code), key = dKey(d);
+    if (dsel.key !== key) dsel = { key, pick: null };
+    const pick = mv ? mv.pick : dsel.pick, dis = drawer || mv || sub === "over";
+    b = `${pr}<div class="timer" data-dend="${d.voteEnd}"></div><div class="dpair">${dSides(d).map((c, i) => `<button class="dpick ${!drawer && pick === c ? "sel" : ""}" data-dpick="${c}" ${dis ? "disabled" : ""}><span class="dlab">${i + 1}번</span>${dImgHTML(d, c)}</button>`).join("")}</div>`
+      + (drawer ? `<div class="wait-msg">다른 사람들이 투표하는 중이에요</div>` : mv ? `<div class="done-msg">투표 완료</div>` : sub === "over" ? `<div class="done-msg" style="color:var(--red)">시간 종료</div>`
+        : `<button class="primary" id="dvote" ${dsel.pick ? "" : "disabled"}>${dsel.pick ? "투표" : "더 잘 그린 그림을 고르세요"}</button>`);
+  } else if (d.phase === "result") {
+    const { t } = dTally(d);
+    b = `${pr}<div class="dpair">${dSides(d).map(c => `<div class="dpick ${d.winner === c ? "win" : ""}"><span class="dlab">${esc(dName(c))} · ${t[c]}표</span>${dImgHTML(d, c)}</div>`).join("")}</div><div class="done-msg">${d.winner ? `${esc(dName(d.winner))} 승!` : "동점 · 진행자가 정해요"}</div>`;
+  }
+  return role + info + b;
+}
+function duelPlayerBind(code) {
+  const cv = document.getElementById("dcv");
+  if (cv) {
+    const ctx = cv.getContext("2d"), reset = () => { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height); };
+    reset();
+    let on = false;
+    const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+    cv.addEventListener("pointerdown", e => { on = true; cv.setPointerCapture(e.pointerId); const [x, y] = pos(e); ctx.beginPath(); ctx.moveTo(x, y); });
+    cv.addEventListener("pointermove", e => { if (!on) return; const [x, y] = pos(e); ctx.lineTo(x, y); ctx.strokeStyle = "#111"; ctx.lineWidth = 8; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.stroke(); });
+    cv.addEventListener("pointerup", () => on = false);
+    document.getElementById("dclr").onclick = reset;
+    document.getElementById("dsend").onclick = () => duelSendDraw(code);
+  }
+  document.querySelectorAll("[data-dpick]").forEach(b => b.onclick = () => {
+    if (b.disabled) return; dsel.pick = b.dataset.dpick;
+    document.querySelectorAll("[data-dpick]").forEach(x => x.classList.toggle("sel", x === b));
+    const v = document.getElementById("dvote"); if (v) { v.disabled = false; v.textContent = "투표"; }
+  });
+  const vb = document.getElementById("dvote"); if (vb) vb.onclick = () => duelSendVote(code);
+}
+function duelSendDraw(code) {
+  const d = D(), cv = document.getElementById("dcv"); if (!d || !cv || cv.dataset.dk !== dKey(d)) return;
+  runTransaction(ref(db, `responses/${stage().id}/d${d.n}_${code}`), cur => cur ? undefined : { img: canvasSnap(cv), by: code, at: serverTimestamp() });
+}
+function duelSendVote(code) {
+  const d = D(); if (!d || dsel.key !== dKey(d) || !dsel.pick) return;
+  runTransaction(ref(db, `responses/${stage().id}/v${d.n}_${code}`), cur => cur ? undefined : { pick: dsel.pick, by: code, at: serverTimestamp() });
+}
+function duelScreenHTML() {
+  const d = D(); if (!d) return `<div class="big">그림 대결</div><div class="mid">준비 중</div>`;
+  if (d.phase === "done") return `<div class="big">순위 도장깨기 · 최종 순위</div>${dRankHTML(d)}`;
+  const [def, ch] = dPair(d), sub = dSub(d), { t, n } = dTally(d);
+  const head = `<div class="big">순위 도장깨기 · 대결 #${dNo(d)}</div><div class="dvs"><span>${d.k + 1}위 <b>${esc(dName(def))}</b></span><i>VS</i><span><b>${esc(dName(ch))}</b> 도전</span></div>`;
+  const pr = d.prompt ? `<div class="mid">제시어 <b style="color:var(--amber)">${esc(d.prompt)}</b></div>` : "";
+  if (d.phase === "ready") return head + `<div class="mid">곧 시작해요</div>` + dRankHTML(d);
+  if (d.phase === "draw") return head + (sub === "count" ? `<div class="countdown" data-dcount="${d.startAt}"></div>` : `${pr}<div class="timer" data-dend="${d.drawEnd}"></div><div class="mid">${[def, ch].map(c => `${esc(dName(c))} ${dImg(d, c) ? "제출 완료" : "그리는 중"}`).join(" · ")}</div>`) + dRankHTML(d);
+  const res = d.phase === "result";
+  return head + `${pr}${res ? "" : `<div class="mid">투표 ${n} / ${dVoters(d).length} · <span data-dend="${d.voteEnd}"></span>초</div>`}
+    <div class="dpair big">${dSides(d).map((c, i) => `<div class="dside ${res && d.winner === c ? "win" : ""}"><div class="dlab">${res ? `${esc(dName(c))} · ${t[c]}표` : `${i + 1}번`}</div>${dImgHTML(d, c)}</div>`).join("")}</div>
+    ${res ? `<div class="mid" style="font-weight:900;color:var(--amber)">${d.winner ? `${esc(dName(d.winner))} 승!` : "동점 · 진행자가 정해요"}</div>` : ""}`;
+}
+function duelHostHTML() {
+  const d = D(); if (!d) return `<div class="muted">그림 대결 상태가 없어요. 게임 시작에서 다시 적용하세요.</div>`;
+  if (d.phase === "done") return `<div class="ymeta" style="text-align:left">도장깨기 끝 · 최종 순위</div>${dRankHTML(d)}`;
+  const [def, ch] = dPair(d), sub = dSub(d), V = dVoters(d), { t, n } = dTally(d), pr = d.prompts || [];
+  const head = `<div class="ymeta" style="text-align:left"><b>대결 #${dNo(d)}</b> · ${d.k + 1}위 ${esc(dName(def))} <span class="muted">방어</span> vs ${d.k + 2}위 ${esc(dName(ch))} <span class="muted">도전</span></div>`;
+  let b = "";
+  if (d.phase === "ready") {
+    const v = dDraft.n === d.n ? dDraft.v : (pr[d.pi || 0] || "");
+    b = `<div class="row" style="flex-wrap:nowrap;margin-top:8px"><input class="grow" id="dPrompt" value="${esc(v)}" placeholder="제시어"><button class="sm blue" data-dhost="draw">그리기 시작</button></div>
+      <div class="muted small" style="margin-top:4px">${pr.length ? `제시어 목록 ${Math.min((d.pi || 0) + 1, pr.length)} / ${pr.length}번째 · 바꿔 써도 돼요` : "제시어를 입력하세요"} · 시작하면 ${LEAD / 1000}초 카운트다운 뒤 ${d.drawSec}초 동안 그려요</div>`;
+  } else if (d.phase === "draw") {
+    b = `<div style="margin-top:6px">제시어 <b>${esc(d.prompt)}</b> · ${sub === "count" ? "카운트다운" : sub === "draw" ? `그리는 중 <span data-dend="${d.drawEnd}"></span>초` : "시간 종료"} · ${[def, ch].map(c => `${esc(dName(c))} ${dImg(d, c) ? "제출 ✓" : "…"}`).join(" / ")}</div>
+      <div class="row" style="margin-top:6px"><button class="sm blue" data-dhost="vote">투표 시작</button><span class="muted small">둘 다 내거나 시간이 끝나면 자동으로 투표로 넘어가요</span></div>`;
+  } else {
+    const res = d.phase === "result";
+    b = `<div style="margin-top:6px">제시어 <b>${esc(d.prompt)}</b> · 투표 ${n} / ${V.length}${res ? "" : ` · <span data-dend="${d.voteEnd}"></span>초`}</div>
+      <div class="dpair host">${dSides(d).map((c, i) => `<div class="dside ${res && d.winner === c ? "win" : ""}"><div class="dlab">${i + 1}번 · ${esc(dName(c))} · ${t[c]}표</div>${dImgHTML(d, c)}</div>`).join("")}</div>
+      ${res ? `<div class="row" style="margin-top:6px">${d.winner ? `<b>${esc(dName(d.winner))} 승</b>` : `<b style="color:var(--red)">동점 · 승자를 정해주세요</b>`}<span class="muted small">승자 지정</span>${[def, ch].map(c => `<button class="sm ${d.winner === c ? "amber" : "ghost"}" data-dhost="win" data-arg="${c}">${esc(dName(c))}</button>`).join("")}<button class="sm blue" data-dhost="next" ${d.winner ? "" : "disabled"}>${d.k === 0 ? "최종 확정" : "다음 대결"}</button></div>`
+        : `<div class="row" style="margin-top:6px"><button class="sm blue" data-dhost="result">결과 공개</button><span class="muted small">모두 투표하거나 시간이 끝나면 자동으로 공개돼요</span></div>`}`;
+  }
+  return head + b + `<div class="row" style="margin:8px 0">${d.phase !== "ready" ? `<button class="sm ghost" data-dhost="redo">이번 대결 다시</button>` : ""}</div>` + dRankHTML(d);
+}
+// 단계 넘기기: 진행자 화면이 여러 개여도 한 번만 넘어가게 트랜잭션으로
+const dAdvance = (from, n, fn) => runTransaction(ref(db, "game/duel"), cur => cur && cur.phase === from && cur.n === n ? fn(cur) : undefined);
+function duelHostAction(act, arg) {
+  const d = D(); if (!d || d.phase === "done") return;
+  const [def, ch] = dPair(d);
+  if (act === "draw" && d.phase === "ready") {
+    const el = document.getElementById("dPrompt"), prompt = ((el && el.value) || (dDraft.n === d.n ? dDraft.v : "")).trim();
+    if (!prompt) { if (el) el.focus(); return; }
+    const at = now() + LEAD;
+    dAdvance("ready", d.n, cur => ({ ...cur, phase: "draw", prompt, startAt: at, drawEnd: at + cur.drawSec * 1000, swap: Math.random() < 0.5, winner: null }));
+    set(ref(db, "game/screen"), "stage");
+    logAct(`그림 대결 #${dNo(d)}: ${dName(def)} vs ${dName(ch)} · 제시어 ${prompt}`);
+  }
+  if (act === "vote") dAdvance("draw", d.n, cur => ({ ...cur, phase: "vote", voteEnd: now() + cur.voteSec * 1000 }));
+  if (act === "result") dAdvance("vote", d.n, cur => { const { t } = dTally(cur); return { ...cur, phase: "result", winner: t[ch] > t[def] ? ch : t[def] > t[ch] ? def : null }; });
+  if (act === "win" && d.phase === "result" && (arg === def || arg === ch)) set(ref(db, "game/duel/winner"), arg);
+  if (act === "redo") { update(ref(db, "game/duel"), { phase: "ready", n: d.n + 1, winner: null, prompt: null }); dDraft = { n: d.n + 1, v: d.prompt || "" }; logAct(`그림 대결 #${dNo(d)} 다시`); }
+  if (act === "next" && d.phase === "result" && d.winner) {
+    const { t } = dTally(d), w = d.winner, loser = w === ch ? def : ch;
+    const rank = [...d.rank], fixed = { ...(d.fixed || {}) };
+    if (w === ch) { rank[d.k] = ch; rank[d.k + 1] = def; }
+    fixed[loser] = d.k + 2;
+    const log = [...(d.log || []), { def, ch, prompt: d.prompt || "", vd: t[def], vc: t[ch], w }];
+    const u = { rank, fixed, log, winner: null, prompt: null, n: d.n + 1, pi: (d.pi || 0) + 1 };
+    if (d.k === 0) { fixed[w] = 1; u.phase = "done"; } else { u.k = d.k - 1; u.phase = "ready"; }
+    dAdvance("result", d.n, () => ({ ...d, ...u }));
+    logAct(`그림 대결: ${dName(w)} 승 (${t[def]}:${t[ch]}) · ${dName(loser)} ${d.k + 2}위 확정${d.k === 0 ? ` · ${dName(w)} 1위` : ""}`);
+  }
+}
+function duelTick(r) {
+  const d = D(); if (!d) return;
+  document.querySelectorAll("[data-dend]").forEach(el => { const s = Math.max(0, Math.ceil((+el.dataset.dend - now()) / 1000)); el.textContent = s; el.classList.toggle("low", s <= 5); });
+  document.querySelectorAll("[data-dcount]").forEach(el => { el.textContent = Math.max(1, Math.ceil((+el.dataset.dcount - now()) / 1000)); });
+  if (d.phase === "done") return;
+  const sub = dSub(d), [def, ch] = dPair(d);
+  if (r === "play") {
+    const code = localStorage.getItem("bb_code");
+    if (code && S.players[code] && sub === "over") {
+      const k = dKey(d) + ":" + d.phase;
+      if (dAuto !== k) { // 시간이 끝나면 지금 상태 그대로 제출
+        dAuto = k;
+        if (d.phase === "draw" && (code === def || code === ch) && !dImg(d, code)) duelSendDraw(code);
+        if (d.phase === "vote" && code !== def && code !== ch && !dVote(d, code)) duelSendVote(code);
+      }
+    }
+    renderPlayer();
+  }
+  if (r === "screen") { const k = d.n + d.phase + sub; if (k !== lastDuelScr) { lastDuelScr = k; renderScreen(); } }
+  if (r === "host") {
+    const k = d.n + d.phase + sub; if (k !== lastDuelHost) { lastDuelHost = k; updateHost(); }
+    if (d.phase === "draw" && sub !== "count" && ((dImg(d, def) && dImg(d, ch)) || now() >= d.drawEnd + 2000)) duelHostAction("vote");
+    if (d.phase === "vote") { const on = dVoters(d).filter(c => S.players[c]?.online); if ((on.length && on.every(c => dVote(d, c))) || now() >= d.voteEnd + 2000) duelHostAction("result"); }
+  }
+}
+function drawDOrder() {
+  const box = document.getElementById("dOrder"); if (!box) return;
+  box.innerHTML = playersArr().map(p => { const i = dOrd.indexOf(p.code); return `<button class="sm ${i >= 0 ? "blue" : "ghost"}" type="button" data-dord="${p.code}">${i >= 0 ? i + 1 + "위 " : ""}${esc(p.name)}</button>`; }).join("");
 }
 
 // 모든 선언이 끝난 뒤 시작
