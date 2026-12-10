@@ -536,6 +536,7 @@ function buildHost() {
     if (yLive()) yApplyDraft(false);
     else { const ab = resBox.querySelector('[data-yhost="papply"]'); if (ab) { ab.className = "sm amber"; ab.textContent = "적용 (아직 안 보임)"; } }
   });
+  resBox.addEventListener("change", e => { if (e.target.id === "dAnon" && D()) { set(ref(db, "game/duel/anon"), e.target.checked); logAct(`그림 대결: ${e.target.checked ? "익명" : "공개"} 투표`); } });
   resBox.addEventListener("change", e => { if (e.target.id === "yLive") { try { localStorage.setItem("bb_ylive", e.target.checked ? "1" : "0"); } catch {} if (e.target.checked) yApplyDraft(false); updateHost(); } });
   resBox.addEventListener("focusin", e => { if (e.target.dataset && e.target.dataset.yfree != null) e.target.select(); });
   resBox.addEventListener("focusout", e => { if (!e.target.dataset || e.target.dataset.yfree == null) return; setTimeout(() => { const a = document.activeElement; if (!(a && a.dataset && a.dataset.yfree != null)) updateHost(); }, 0); });
@@ -553,7 +554,7 @@ function buildHost() {
         </div><div class="ychk"><label class="row small"><input type="checkbox" id="yDigital" style="width:auto"> 앱에서 주사위 굴리기 (끄면 실물 주사위 결과를 입력)</label><label class="row small"><input type="checkbox" id="yJoker" checked style="width:auto"> 조커 카드 사용 (1~6 중 원하는 숫자)</label>
         <label class="row small"><input type="checkbox" id="yShuf" checked style="width:auto"> 라운드마다 차례 순서 섞기 (넘겨받는 사람이 매번 바뀜)</label><label class="row small"><input type="checkbox" id="yOffer" style="width:auto"> 2개 제시 → 받는 사람이 1개 고르기</label></div>`
       : t === "duel" ? `<div class="field"><label>지금 순위 (누른 순서대로 1위부터 · 다시 누르면 빠져요)</label><div class="row" id="dOrder"></div><div class="row" style="margin-top:6px"><button class="sm ghost" type="button" id="dFill">현재 점수 순으로 채우기</button><button class="sm ghost" type="button" id="dClear">비우기</button></div></div>
-        <div class="grid2" style="margin-top:6px"><div class="field"><label>도전 시작 순위 (비우면 꼴찌부터)</label><input id="dStart" type="number" min="2" placeholder="꼴찌"></div><div class="field"><label>그리기 시간(초)</label><input id="dDraw" type="number" value="30" min="5"></div><div class="field"><label>투표 시간(초)</label><input id="dVote" type="number" value="15" min="5"></div></div>
+        <div class="grid2" style="margin-top:6px"><div class="field"><label>도전 시작 순위 (비우면 꼴찌부터)</label><input id="dStart" type="number" min="2" placeholder="꼴찌"></div><div class="field"><label>그리기 시간(초)</label><input id="dDraw" type="number" value="30" min="5"></div><div class="field"><label>투표 시간(초)</label><input id="dVote" type="number" value="15" min="5"></div><label class="row small" style="align-self:end"><input type="checkbox" id="dAnonS" checked style="width:auto"> 익명 투표 (그린 사람 숨기고 A/B 순서 섞기)</label></div>
         <div class="field"><label>제시어 목록 (한 줄에 하나 · 대결 순서대로 써요 · 진행 중에 바꿔 써도 돼요)</label><textarea id="dPrompts" rows="4" placeholder="예) 산타&#10;고양이&#10;붕어빵"></textarea></div>`
       : t === "flags" ? `<div class="grid2"><div class="field"><label>보여줄 국기 수</label><input id="fN" type="number" value="10" min="3" max="20"></div><div class="field"><label>국기당 노출 시간(초)</label><input id="fPer" type="number" value="3" min="0.5" step="0.5"></div><div class="field"><label>반복 횟수 (같은 순서로 다시 보여주기)</label><input id="fRep" type="number" value="1" min="1" max="5"></div><div class="field"><label>보기 수</label><input id="fC" type="number" value="25" min="6" max="40"></div><div class="field"><label>고를 개수</label><input id="fPick" type="number" value="5" min="1" max="20"></div><div class="field"><label>국가 범위</label><select id="fLv"><option value="easy">유명한 나라 50개</option><option value="hard">전체 115개 (덜 유명한 나라 포함)</option></select></div><label class="row small" style="align-self:end"><input type="checkbox" id="fSim" checked style="width:auto"> 보기에 닮은 국기 우선 섞기</label><label class="row small" style="align-self:end"><input type="checkbox" id="fPhone" checked style="width:auto"> 외우는 국기를 휴대폰에도 보여주기</label></div>`
       : t === "wordle" ? `<div class="grid2"><div class="field"><label>정답 (단어로 쓰면 낱자로 나눠요 · 5칸)</label><input id="sAns" placeholder="예: 사과 → ㅅㅏㄱㅗㅏ"><div class="small" id="sAnsK"></div></div><div class="field"><label>시도 횟수</label><input id="sMax" type="number" value="6" min="1" max="10"></div></div>`
@@ -605,7 +606,7 @@ function buildHost() {
     if (t === "duel") {
       const rank = dOrd.filter(c => S.players[c]);
       if (rank.length < 2) { $("sErr").textContent = "참가자를 2명 이상 순위대로 눌러주세요"; return; }
-      dInit = duelInit(rank, { start: Number($("dStart").value) || rank.length, drawSec: Math.max(5, Number($("dDraw").value) || 30), voteSec: Math.max(5, Number($("dVote").value) || 15), prompts: $("dPrompts").value.split("\n").map(x => x.trim()).filter(Boolean) });
+      dInit = duelInit(rank, { start: Number($("dStart").value) || rank.length, drawSec: Math.max(5, Number($("dDraw").value) || 30), voteSec: Math.max(5, Number($("dVote").value) || 15), prompts: $("dPrompts").value.split("\n").map(x => x.trim()).filter(Boolean), anon: $("dAnonS").checked });
       st.title = st.title || "순위 도장깨기 · 그림 대결"; $("sErr").textContent = "";
     }
     if (SPLIT.includes(t)) { st.started = false; if (sec) st.timerSec = sec; }
@@ -1160,7 +1161,7 @@ let dOrd = [], dsel = { key: null, pick: null }, dDraft = { n: null, v: "" }, dA
 function duelInit(rank, s) {
   const start = Math.min(rank.length, Math.max(2, Math.round(s.start) || rank.length));
   const fixed = {}; rank.forEach((c, i) => { if (i >= start) fixed[c] = i + 1; }); // 시작 순위 아래는 그대로 확정
-  return { rank, k: start - 2, n: 1, phase: "ready", prompts: s.prompts, pi: 0, drawSec: s.drawSec, voteSec: s.voteSec, fixed, log: [] };
+  return { rank, k: start - 2, n: 1, phase: "ready", prompts: s.prompts, pi: 0, drawSec: s.drawSec, voteSec: s.voteSec, anon: s.anon !== false, fixed, log: [] };
 }
 function duelKeyFor(code) {
   const d = D(); if (!d) return "none";
@@ -1176,6 +1177,7 @@ function dRankHTML(d) {
     return `<div class="cardp ${f ? "fix" : on ? "on" : ""}"><span class="sub">${i + 1}위${f ? " 확정" : on ? (c === cur[1] ? " · 도전" : " · 방어") : ""}</span><span class="nm">${esc(dName(c))}</span></div>`; }).join("")}</div>`;
 }
 const dAB = i => `<span class="k k${i}">${"AB"[i]}</span>`;
+const dAnon = d => d.anon !== false; // 투표 중 그린 사람 숨기기 (기본 켬)
 const dImgHTML = (d, c) => { const im = dImg(d, c); return im ? `<img src="${im.img}" alt="">` : `<span class="dnone">그림 없음</span>`; };
 function duelPlayerHTML(code) {
   const d = D(); if (!d) return `<div class="q">그림 대결</div><div class="wait-msg">준비 중</div>`;
@@ -1199,7 +1201,7 @@ function duelPlayerHTML(code) {
     const mv = dVote(d, code), key = dKey(d);
     if (dsel.key !== key) dsel = { key, pick: null };
     const pick = mv ? mv.pick : dsel.pick, dis = drawer || mv || sub === "over";
-    b = `${pr}<div class="timer" data-dend="${d.voteEnd}"></div><div class="dpair">${dSides(d).map((c, i) => `<button class="opt dopt ${!drawer && pick === c ? "sel" : ""}" data-dpick="${c}" ${dis ? "disabled" : ""}><span class="dhd">${dAB(i)}</span>${dImgHTML(d, c)}</button>`).join("")}</div>`
+    b = `${pr}<div class="timer" data-dend="${d.voteEnd}"></div><div class="dpair">${dSides(d).map((c, i) => `<button class="opt dopt ${!drawer && pick === c ? "sel" : ""}" data-dpick="${c}" ${dis ? "disabled" : ""}><span class="dhd">${dAB(i)}${dAnon(d) ? "" : `<span class="dlab">${esc(dName(c))}</span>`}</span>${dImgHTML(d, c)}</button>`).join("")}</div>`
       + (drawer ? `<div class="wait-msg">다른 사람들이 투표하는 중이에요</div>` : mv ? `<div class="done-msg">투표 완료</div>` : sub === "over" ? `<div class="done-msg" style="color:var(--red)">시간 종료</div>`
         : `<button class="primary" id="dvote" ${dsel.pick ? "" : "disabled"}>${dsel.pick ? `${"AB"[dSides(d).indexOf(dsel.pick)]}에 투표` : "더 잘 그린 그림을 고르세요"}</button>`);
   } else if (d.phase === "result") {
@@ -1246,18 +1248,19 @@ function duelScreenHTML() {
   if (d.phase === "draw") return head + (sub === "count" ? `<div class="countdown" data-dcount="${d.startAt}"></div>` : `${pr}<div class="timer" data-dend="${d.drawEnd}"></div><div class="mid">${[def, ch].map(c => `${esc(dName(c))} ${dImg(d, c) ? "제출 완료" : "그리는 중"}`).join(" · ")}</div>`) + dRankHTML(d);
   const res = d.phase === "result";
   return head + `${pr}${res ? "" : `<div class="mid">투표 ${n} / ${dVoters(d).length} · <span data-dend="${d.voteEnd}"></span>초</div>`}
-    <div class="dpair big">${dSides(d).map((c, i) => `<div class="dside ${res && d.winner === c ? "win" : ""}"><div class="dhd">${dAB(i)}${res ? `<span class="dlab">${esc(dName(c))} · ${t[c]}표</span>` : ""}</div>${dImgHTML(d, c)}</div>`).join("")}</div>
+    <div class="dpair big">${dSides(d).map((c, i) => `<div class="dside ${res && d.winner === c ? "win" : ""}"><div class="dhd">${dAB(i)}${res ? `<span class="dlab">${esc(dName(c))} · ${t[c]}표</span>` : dAnon(d) ? "" : `<span class="dlab">${esc(dName(c))}</span>`}</div>${dImgHTML(d, c)}</div>`).join("")}</div>
     ${res ? `<div class="mid" style="font-weight:900;color:var(--amber)">${d.winner ? `${esc(dName(d.winner))} 승!` : "동점 · 진행자가 정해요"}</div>` : ""}`;
 }
 function duelHostHTML() {
   const d = D(); if (!d) return `<div class="muted">그림 대결 상태가 없어요. 게임 시작에서 다시 적용하세요.</div>`;
   if (d.phase === "done") return `<div class="ymeta" style="text-align:left">도장깨기 끝 · 최종 순위</div>${dRankHTML(d)}`;
   const [def, ch] = dPair(d), sub = dSub(d), V = dVoters(d), { t, n } = dTally(d), pr = d.prompts || [];
-  const head = `<div class="ymeta" style="text-align:left"><b>대결 #${dNo(d)}</b> · ${d.k + 1}위 ${esc(dName(def))} <span class="muted">방어</span> vs ${d.k + 2}위 ${esc(dName(ch))} <span class="muted">도전</span></div>`;
+  const head = `<div class="ymeta" style="text-align:left"><b>대결 #${dNo(d)}</b> · ${d.k + 1}위 ${esc(dName(def))} <span class="muted">방어</span> vs ${d.k + 2}위 ${esc(dName(ch))} <span class="muted">도전</span> · <span class="muted">${dAnon(d) ? "익명 투표" : "공개 투표"}</span></div>`;
   let b = "";
   if (d.phase === "ready") {
     const v = dDraft.n === d.n ? dDraft.v : (pr[d.pi || 0] || "");
     b = `<div class="row" style="flex-wrap:nowrap;margin-top:8px"><input class="grow" id="dPrompt" value="${esc(v)}" placeholder="제시어"><button class="sm blue" data-dhost="draw">그리기 시작</button></div>
+      <label class="row small" style="margin-top:6px;flex-wrap:nowrap"><input type="checkbox" id="dAnon" ${dAnon(d) ? "checked" : ""} style="width:auto"> 투표할 때 그린 사람 숨기기 (A/B 순서도 섞어요)</label>
       <div class="muted small" style="margin-top:4px">${pr.length ? `제시어 목록 ${Math.min((d.pi || 0) + 1, pr.length)} / ${pr.length}번째 · 바꿔 써도 돼요` : "제시어를 입력하세요"} · 시작하면 ${LEAD / 1000}초 카운트다운 뒤 ${d.drawSec}초 동안 그려요</div>`;
   } else if (d.phase === "draw") {
     b = `<div style="margin-top:6px">제시어 <b>${esc(d.prompt)}</b> · ${sub === "count" ? "카운트다운" : sub === "draw" ? `그리는 중 <span data-dend="${d.drawEnd}"></span>초` : "시간 종료"} · ${[def, ch].map(c => `${esc(dName(c))} ${dImg(d, c) ? "제출 ✓" : "…"}`).join(" / ")}</div>
@@ -1280,7 +1283,7 @@ function duelHostAction(act, arg) {
     const el = document.getElementById("dPrompt"), prompt = ((el && el.value) || (dDraft.n === d.n ? dDraft.v : "")).trim();
     if (!prompt) { if (el) el.focus(); return; }
     const at = now() + LEAD;
-    dAdvance("ready", d.n, cur => ({ ...cur, phase: "draw", prompt, startAt: at, drawEnd: at + cur.drawSec * 1000, swap: Math.random() < 0.5, winner: null }));
+    dAdvance("ready", d.n, cur => ({ ...cur, phase: "draw", prompt, startAt: at, drawEnd: at + cur.drawSec * 1000, swap: cur.anon !== false && Math.random() < 0.5, winner: null })); // 익명일 때만 A/B 순서 섞기
     set(ref(db, "game/screen"), "stage");
     logAct(`그림 대결 #${dNo(d)}: ${dName(def)} vs ${dName(ch)} · 제시어 ${prompt}`);
   }
