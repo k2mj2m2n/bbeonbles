@@ -293,3 +293,10 @@ html:has(.player:not(.yscroll)),body:has(.player:not(.yscroll)){overflow:hidden;
 .dside .dhd{align-self:stretch}
 .screen .dhd .k{width:5vh;height:5vh;border-radius:1vh;font-size:3vh}
 .player .dopt{gap:10px}.player .dopt .dlab{font-size:16px}
+/* 워들 연습게임 */
+.whead{position:relative;display:flex;justify-content:center;align-items:center;min-height:36px}
+.whead .q{margin:0}
+.wpbtn{position:absolute;right:0;top:50%;transform:translateY(-50%);padding:6px 10px;font-size:13px;border-radius:8px;background:var(--panel2);border:1px solid var(--line)}
+.wpnav{display:flex;align-items:center;gap:10px}
+.wpn{padding:4px 10px;background:none;font-size:18px;color:var(--ink)}
+.whead{padding:0 64px}.wpnav .q{white-space:nowrap;font-size:clamp(17px,5vw,22px)}.wpn{padding:4px 6px}
