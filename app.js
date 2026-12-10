@@ -62,6 +62,20 @@ function judge(g, a) {
   return c;
 }
 let wbuf = { sid: null, k: [] };
+// 연습게임 (휴대폰 안에서만, 서버에 저장 안 함)
+const WPRAC = ["사과", "참치", "겨울", "고삐", "꿩"];
+let wprac = { on: false, i: 0, g: WPRAC.map(() => []), buf: [] };
+const wKeyColors = rows => { const kc = {}; rows.forEach(r => r.k.forEach((k, i) => { kc[k] = Math.max(kc[k] ?? -1, r.c[i]); })); return kc; };
+const wKeysHTML = (kc, dis, id) => `<div class="wkeys" id="${id}">${WKEYS.map(r => `<div class="wkr">${r.map(k => `<button class="wk ${kc[k] != null ? "xyg"[kc[k]] : ""}" data-wk="${k}" ${dis ? "disabled" : ""}>${k === "BK" ? "←" : k === "OK" ? "입력" : k}</button>`).join("")}</div>`).join("")}</div>`;
+function wPracticeHTML() {
+  const i = wprac.i, ans = toKeys(WPRAC[i]), rows = wprac.g[i], max = 6;
+  const solved = rows.length && rows[rows.length - 1].c.every(x => x === 2), done = solved || rows.length >= max;
+  const grid = Array.from({ length: max }, (_, r) => `<div class="wrow">${Array.from({ length: 5 }, (_, j) => rows[r] ? `<div class="wc ${"xyg"[rows[r].c[j]]}">${rows[r].k[j]}</div>` : r === rows.length && !done ? `<div class="wc in" data-pi="${j}"></div>` : `<div class="wc"></div>`).join("")}</div>`).join("");
+  return `<div class="whead"><span class="wpnav"><button class="wpn" data-wpnav="-1" ${i === 0 ? "disabled" : ""}>◀</button><span class="q">연습문제 ${i + 1}/${WPRAC.length}</span><button class="wpn" data-wpnav="1" ${i === WPRAC.length - 1 ? "disabled" : ""}>▶</button></span><button class="wpbtn" id="wpOff">닫기</button></div>
+    <div class="wgrid" style="--rows:${max}">${grid}</div>
+    ${done ? `<div class="done-msg">${solved ? `${rows.length}번 만에 정답!` : "기회를 다 썼어요"}</div><div class="wans">정답 ${ans.map(k => `<span class="wc g">${k}</span>`).join("")}</div><div class="row" style="justify-content:center"><button class="ghost" id="wpRe">다시 하기</button>${i < WPRAC.length - 1 ? `<button class="primary" data-wpnav="1">다음 문제</button>` : ""}</div>`
+      : `<div class="wmsg" id="wmsg"></div>${wKeysHTML(wKeyColors(rows), false, "wpkeys")}`}`;
+}
 
 // ---------- 만국기 (국기 이미지: flagcdn.com, Flagpedia 무료 CDN) ----------
 const FLAGS = { kr: "대한민국", kp: "북한", jp: "일본", cn: "중국", mn: "몽골", vn: "베트남", th: "태국", la: "라오스", kh: "캄보디아", mm: "미얀마", my: "말레이시아", sg: "싱가포르", id: "인도네시아", ph: "필리핀", in: "인도", pk: "파키스탄", bd: "방글라데시", np: "네팔", lk: "스리랑카", bt: "부탄", pw: "팔라우", kz: "카자흐스탄", uz: "우즈베키스탄", tj: "타지키스탄", af: "아프가니스탄", ir: "이란", iq: "이라크", sy: "시리아", jo: "요르단", ps: "팔레스타인", il: "이스라엘", lb: "레바논", sa: "사우디아라비아", ae: "아랍에미리트", qa: "카타르", bh: "바레인", kw: "쿠웨이트", ye: "예멘", om: "오만", tr: "튀르키예",
@@ -216,7 +230,7 @@ function renderPlayer() {
   const myKey = unitKey(st, code), myTeam = teamOf(code);
   const mine = resp()[myKey];
   const hideScore = S.game.hideScores;
-  const key = JSON.stringify([st.id, st.type, st.locked, st.revealed, !!mine, mine && mine.v, me.name, hideScore ? 0 : me.score, st.timerEnd, timeUp(st), phase(st), mine && mine.rows ? mine.rows.length : 0, myTeam && myTeam.name, myTeam && myTeam.color, st.teamMode, st.type === "flags" ? flagStep(st) : 0, st.type === "yacht" ? JSON.stringify([S.game.yacht, resp()["sheet_" + code], resp()["pred_" + code]]) : 0, st.type === "duel" ? duelKeyFor(code) : 0]);
+  const key = JSON.stringify([st.id, st.type, st.locked, st.revealed, !!mine, mine && mine.v, me.name, hideScore ? 0 : me.score, st.timerEnd, timeUp(st), phase(st), mine && mine.rows ? mine.rows.length : 0, myTeam && myTeam.name, myTeam && myTeam.color, st.teamMode, st.type === "flags" ? flagStep(st) : 0, st.type === "yacht" ? JSON.stringify([S.game.yacht, resp()["sheet_" + code], resp()["pred_" + code]]) : 0, st.type === "duel" ? duelKeyFor(code) : 0, st.type === "wordle" ? [wprac.on, wprac.i] : 0]);
   if (key === lastRenderKey) return;
   // 예측 점수 입력 중에는 화면을 새로 그리지 않음
   if (st.type === "yacht" && document.activeElement && document.activeElement.closest && document.activeElement.closest("#ypred") && !resp()["pred_" + code]) return;
@@ -269,12 +283,15 @@ function renderPlayer() {
   else if (st.type === "wordle") {
     const max = st.maxTries || 6, rows = (mine && mine.rows) || [], done = mine && mine.done;
     if (wbuf.sid !== st.id) wbuf = { sid: st.id, k: [] };
-    const kc = {}; rows.forEach(r => r.k.forEach((k, i) => { kc[k] = Math.max(kc[k] ?? -1, r.c[i]); }));
+    const kc = wKeyColors(rows);
+    const playing = ph !== "ready" && !done && !closed;
+    if (wprac.on && playing) wprac.on = false; // 실전이 시작되면 연습은 자동으로 닫힘
     const grid = Array.from({ length: max }, (_, r) => `<div class="wrow">${Array.from({ length: 5 }, (_, i) => rows[r] ? `<div class="wc ${"xyg"[rows[r].c[i]]}">${rows[r].k[i]}</div>` : r === rows.length && !done ? `<div class="wc in" data-wi="${i}"></div>` : `<div class="wc"></div>`).join("")}</div>`).join("");
     const ans = st.revealed ? `<div class="wans">정답 ${decAns(st.ans).map(k => `<span class="wc g">${k}</span>`).join("")}</div>` : "";
-    body = `${q || `<div class="q">단어 워들</div>`}${timer}${banner}<div class="wgrid" style="--rows:${max}">${grid}</div>${ans}
+    if (wprac.on) body = wPracticeHTML();
+    else body = `<div class="whead">${q || `<div class="q">단어 워들</div>`}${playing ? "" : `<button class="wpbtn" id="wpOn">연습게임</button>`}</div>${timer}${banner}<div class="wgrid" style="--rows:${max}">${grid}</div>${ans}
       ${done ? `<div class="done-msg">${mine.solved ? `${rows.length}번 만에 정답!` : mine.timeout ? "시간 종료" : "기회를 다 썼어요"}</div>` : closed ? endMsg
-      : `<div class="wmsg" id="wmsg"></div><div class="wkeys" id="wkeys">${WKEYS.map(r => `<div class="wkr">${r.map(k => `<button class="wk ${kc[k] != null ? "xyg"[kc[k]] : ""}" data-wk="${k}" ${off || closed ? "disabled" : ""}>${k === "BK" ? "←" : k === "OK" ? "입력" : k}</button>`).join("")}</div>`).join("")}</div>`}`;
+      : `<div class="wmsg" id="wmsg"></div>${wKeysHTML(kc, off || closed, "wkeys")}`}`;
   }
   else if (st.type === "flags") {
     preloadFlags(st);
@@ -315,6 +332,29 @@ function renderPlayer() {
   if (inp) inp.oninput = () => { idraft = { sid: st.id, v: inp.value }; };
   const ib = document.getElementById("inpBtn");
   if (ib) ib.onclick = () => { const v = document.getElementById("inp").value.trim(); if (v) submit({ v }); };
+  const rr = () => { lastRenderKey = ""; renderPlayer(); };
+  const wpOn = document.getElementById("wpOn"); if (wpOn) wpOn.onclick = () => { wprac.on = true; wprac.buf = []; rr(); };
+  const wpOff = document.getElementById("wpOff"); if (wpOff) wpOff.onclick = () => { wprac.on = false; rr(); };
+  const wpRe = document.getElementById("wpRe"); if (wpRe) wpRe.onclick = () => { wprac.g[wprac.i] = []; wprac.buf = []; rr(); };
+  document.querySelectorAll("[data-wpnav]").forEach(b => b.onclick = () => { const n = wprac.i + Number(b.dataset.wpnav); if (n >= 0 && n < WPRAC.length) { wprac.i = n; wprac.buf = []; rr(); } });
+  const wpk = document.getElementById("wpkeys");
+  if (wpk) {
+    const paint = () => document.querySelectorAll("[data-pi]").forEach(c => { const k = wprac.buf[+c.dataset.pi] || ""; c.textContent = k; c.classList.toggle("f", !!k); });
+    const msg = m => { const el = document.getElementById("wmsg"); if (el) { el.textContent = m; clearTimeout(msg.t); msg.t = setTimeout(() => { el.textContent = ""; }, 1500); } };
+    paint();
+    wpk.onclick = e => {
+      const b = e.target.closest("[data-wk]"); if (!b) return;
+      const k = b.dataset.wk, buf = wprac.buf;
+      if (k === "BK") buf.pop();
+      else if (k === "OK") {
+        if (buf.length < 5) return msg("5칸을 모두 채워주세요");
+        wprac.g[wprac.i].push({ k: [...buf], c: judge(buf, toKeys(WPRAC[wprac.i])) }); wprac.buf = [];
+        if (navigator.vibrate) navigator.vibrate(40);
+        return rr();
+      } else if (buf.length < 5) buf.push(k);
+      paint();
+    };
+  }
   const wk = document.getElementById("wkeys");
   if (wk) {
     const paint = () => document.querySelectorAll("[data-wi]").forEach(c => { const k = wbuf.k[+c.dataset.wi] || ""; c.textContent = k; c.classList.toggle("f", !!k); });
