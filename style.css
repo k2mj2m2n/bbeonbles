@@ -272,6 +272,23 @@ button.amber{background:var(--amber);color:#111}
 .dlad .cardp.on{box-shadow:inset 0 0 0 2px var(--amber)}.dlad .cardp.fix{opacity:.5}
 .dvs{display:flex;gap:3vw;align-items:center;justify-content:center;font-size:22px}.dvs i{color:var(--red);font-style:normal;font-weight:900}
 .screen .dvs{font-size:4.5vh;margin:1vh 0}
-.screen .dpair.big{width:auto;grid-template-columns:repeat(2,min(46vh,40vw));gap:4vw;justify-content:center;margin:1vh auto}
+.screen .dpair.big{width:auto;grid-template-columns:repeat(2,min(40vh,36vw));gap:4vw;justify-content:center;margin:1vh auto}
 .screen .dside{padding:1vh;border-radius:2vh;border-width:.6vh}.screen .dlab{font-size:3.2vh}
 .dbtns{width:min(88vw,46dvh,360px);margin:0 auto;flex-wrap:nowrap}
+/* 플레이어 화면: 드래그·선택·당겨서 새로고침 막기 */
+.player{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.player:not(.yscroll){touch-action:none}
+.player:not(.yscroll) input,.player:not(.yscroll) textarea{touch-action:manipulation;-webkit-user-select:text;user-select:text}
+.player img{-webkit-user-drag:none;user-drag:none;pointer-events:none}
+html:has(.player:not(.yscroll)),body:has(.player:not(.yscroll)){overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:100%}
+/* 그림판: 양옆 8px만 남기고 꽉 채움 */
+.player .canvas-wrap{width:min(calc(100vw - 16px),60dvh,600px);margin:0;align-self:center}
+.dbtns{width:min(calc(100vw - 16px),60dvh,600px);align-self:center;margin:0}
+/* 그림 대결 A/B (선택지 스타일) */
+.dopt{flex-direction:column;align-items:stretch;padding:8px;gap:6px;font-size:15px;text-align:left}
+.dopt:disabled{opacity:1}
+.dopt.win{border-color:var(--amber)}
+.dhd{display:flex;align-items:center;gap:8px;min-width:0}
+.dhd .k{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;color:#fff;font-weight:900;flex:none}
+.dside .dhd{align-self:stretch}
+.screen .dhd .k{width:5vh;height:5vh;border-radius:1vh;font-size:3vh}
