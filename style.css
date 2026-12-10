@@ -257,3 +257,21 @@ h1,h2,h3{margin:0 0 8px;line-height:1.2}
 .ydhold{background:none;border:1px solid var(--line);color:var(--sub);font-size:11px;padding:4px 0;width:46px;border-radius:6px;font-weight:800}
 .ydhold.on{background:var(--amber);border-color:var(--amber);color:#111}
 button.amber{background:var(--amber);color:#111}
+/* 그림 대결 */
+.drole{align-self:center;font-weight:900;font-size:15px;padding:4px 16px;border-radius:99px;color:#fff}
+.drole.draw{background:var(--red)}.drole.vote{background:var(--blue)}
+.dpair{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(92vw,520px);margin:0 auto}
+.player .dpair{width:min(92vw,62dvh,520px)}
+.dpick,.dside{background:var(--panel2);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:4px;align-items:center;border:3px solid transparent;color:var(--ink)}
+.dpick:disabled{opacity:1;cursor:default}
+.dpick img,.dside img,.dnone{width:100%;aspect-ratio:1;border-radius:8px;background:#fff;display:block}
+.dnone{display:grid;place-items:center;background:#000;color:var(--sub);font-size:13px}
+.dpick.sel,.dpick.win,.dside.win{border-color:var(--amber)}
+.dlab{font-weight:800;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.dpair.host{margin:8px 0 0;width:min(100%,460px)}
+.dlad .cardp.on{box-shadow:inset 0 0 0 2px var(--amber)}.dlad .cardp.fix{opacity:.5}
+.dvs{display:flex;gap:3vw;align-items:center;justify-content:center;font-size:22px}.dvs i{color:var(--red);font-style:normal;font-weight:900}
+.screen .dvs{font-size:4.5vh;margin:1vh 0}
+.screen .dpair.big{width:auto;grid-template-columns:repeat(2,min(46vh,40vw));gap:4vw;justify-content:center;margin:1vh auto}
+.screen .dside{padding:1vh;border-radius:2vh;border-width:.6vh}.screen .dlab{font-size:3.2vh}
+.dbtns{width:min(88vw,46dvh,360px);margin:0 auto;flex-wrap:nowrap}
