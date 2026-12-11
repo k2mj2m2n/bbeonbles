@@ -300,3 +300,20 @@ html:has(.player:not(.yscroll)),body:has(.player:not(.yscroll)){overflow:hidden;
 .wpnav{display:flex;align-items:center;gap:10px}
 .wpn{padding:4px 10px;background:none;font-size:18px;color:var(--ink)}
 .whead{padding:0 64px}.wpnav .q{white-space:nowrap;font-size:clamp(17px,5vw,22px)}.wpn{padding:4px 6px}
+/* 순서 맞추기 */
+.ord{grid-template-rows:repeat(var(--n),minmax(0,1fr));flex:1 1 auto;max-height:calc(var(--n) * 76px)}
+.ord .opt{padding:clamp(4px,1.2dvh,16px) 14px;font-size:clamp(15px,min(4.6vw,calc(24dvh / var(--n))),22px);min-height:0}
+.ord .opt .k{background:var(--panel);box-shadow:inset 0 0 0 2px var(--line);border-radius:50%;width:auto;height:clamp(22px,calc(48dvh / var(--n) - 14px),38px);aspect-ratio:1;font-size:.85em}
+.ord .opt.sel{border-color:var(--amber)}.ord .opt.sel .k{background:var(--amber);box-shadow:none;color:#111}
+.ord .opt:disabled{opacity:1}.ord .opt .ot{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ord .opt.ok{border-color:var(--green)}.ord .opt.ok .k{background:var(--green);color:#fff}
+.ord .opt.ng{border-color:var(--red)}.ord .opt.ng .k{background:var(--red);color:#fff}
+.ord .opt .oa{flex:none;font-size:.8em;font-weight:900;color:var(--sub);min-width:1.6em;text-align:center;border-radius:6px;background:var(--panel)}
+.ordbar{justify-content:center;flex:none}
+.ordans,.ordlist{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:6px 0 10px}
+.ordans span,.ordlist span{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:10px;background:var(--panel2);font-weight:700}
+.ordans b{display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:50%;background:var(--green);color:#fff;font-size:.85em}
+.ordseq{display:flex;gap:3px;flex-wrap:wrap}.ordseq i{font-style:normal;font-weight:900;font-size:12px;width:1.6em;height:1.6em;display:inline-grid;place-items:center;border-radius:4px;color:#fff}
+.ordseq i.ok{background:var(--green)}.ordseq i.ng{background:var(--redbg);color:#ff8a98}
+.screen .ordans span,.screen .ordlist span{font-size:3vh;padding:1vh 1.6vh;border-radius:1.2vh}
+.screen .ordseq i{font-size:1.8vh}
