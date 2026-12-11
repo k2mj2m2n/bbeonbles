@@ -317,3 +317,8 @@ html:has(.player:not(.yscroll)),body:has(.player:not(.yscroll)){overflow:hidden;
 .ordseq i.ok{background:var(--green)}.ordseq i.ng{background:var(--redbg);color:#ff8a98}
 .screen .ordans span,.screen .ordlist span{font-size:3vh;padding:1vh 1.6vh;border-radius:1.2vh}
 .screen .ordseq i{font-size:1.8vh}
+.ordwrong{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center}
+.ordwrong .ow1{font-size:clamp(48px,14vw,84px);font-weight:900;color:var(--red);animation:owShake .4s}
+.ordwrong .ow2{font-size:clamp(17px,5vw,22px);font-weight:700}
+.ordwrong .ow3{font-size:clamp(64px,22vw,120px);font-weight:900;line-height:1;margin-top:8px}
+@keyframes owShake{0%,100%{transform:none}20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
