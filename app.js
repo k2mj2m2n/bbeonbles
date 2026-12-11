@@ -107,7 +107,16 @@ function preloadFlags(st) {
 let fsel = { sid: null, s: new Set() }, lastFlagStep = null;
 
 // 순서 맞추기: 보기를 누른 순서가 답. 다시 누르면 빠지고 뒤 번호가 당겨짐
-let osel = { sid: null, s: [] };
+// 제출했는데 다 맞지 않으면 오답 → 10초 대기 뒤 처음부터 다시 (새로고침해도 대기 유지)
+let osel = { sid: null, s: [], pen: 0, tries: 0, last: null };
+const ORD_PEN = 10000;
+function ordInit(st) {
+  if (osel.sid === st.id) return;
+  osel = { sid: st.id, s: [], pen: 0, tries: 0, last: null };
+  try { const v = JSON.parse(localStorage.getItem("bb_ord") || "null"); if (v && v.sid === st.id) Object.assign(osel, { pen: v.pen || 0, tries: v.tries || 0, last: v.last || null }); } catch {}
+}
+const ordSave = () => { try { localStorage.setItem("bb_ord", JSON.stringify({ sid: osel.sid, pen: osel.pen, tries: osel.tries, last: osel.last })); } catch {} };
+const ordPenLeft = () => Math.max(0, osel.pen - Date.now());
 const ordHit = (st, seq) => (seq || []).filter((x, p) => (st.ans || [])[p] === x).length;
 const ordRank = (st, i) => (st.ans || []).indexOf(i) + 1;
 let csel = { sid: null, v: null }, idraft = { sid: null, v: "" }, autoDone = "", autoLockDone = "";
@@ -169,6 +178,10 @@ function tick() {
   const st = stage(), r = route();
   if (st.type === "flags" && (r === "play" || r === "screen")) { const s = st.id + ":" + flagStep(st); if (s !== lastFlagStep) { lastFlagStep = s; rerender(); } }
   if (st.type === "duel") duelTick(r);
+  if (st.type === "order" && r === "play" && osel.sid === st.id && osel.pen) {
+    const left = ordPenLeft(); document.querySelectorAll("[data-open]").forEach(el => { el.textContent = Math.ceil(left / 1000); });
+    if (!left) { osel.pen = 0; ordSave(); lastRenderKey = ""; renderPlayer(); }
+  }
   // 시간 종료: 플레이어는 지금 상태 그대로 자동 제출, 진행자 화면은 잠시 뒤 자동 마감
   if (r === "play" && st.timerEnd) { if (timeUp(st)) autoSubmit(); renderPlayer(); }
   if (r === "host" && st.timerEnd && !st.locked && st.type !== "yacht" && st.type !== "duel" && st.type !== "idle" && now() >= st.timerEnd + 2000) {
@@ -184,7 +197,7 @@ function autoSubmit() {
   const key = unitKey(st, code), mine = resp()[key], path = ref(db, `responses/${st.id}/${key}`);
   const put = v => runTransaction(path, cur => cur ? undefined : { ...v, by: code, auto: true, at: serverTimestamp() });
   if (st.type === "choice" && !mine && csel.sid === st.id && csel.v != null) put({ v: csel.v });
-  if (st.type === "order" && !mine && osel.sid === st.id && osel.s.length) put({ seq: osel.s.slice(), v: ordHit(st, osel.s) });
+  if (st.type === "order" && !mine && osel.sid === st.id) { const seq = osel.s.length ? osel.s.slice() : osel.last; if (seq && seq.length) put({ seq, v: ordHit(st, seq), tries: osel.tries }); }
   if (st.type === "input" && !mine) { const el = document.getElementById("inp"), v = ((el && el.value) || (idraft.sid === st.id ? idraft.v : "")).trim(); if (v) put({ v }); }
   if (st.type === "flags" && !mine && fsel.sid === st.id && fsel.s.size) { const picks = [...fsel.s]; put({ v: picks.filter(c => (st.shown || []).includes(c)).length, picks }); }
   if (st.type === "draw" && !mine) { const cv = document.getElementById("cv"); if (cv && cv.dataset.sid === st.id) put({ v: 1, label: (document.getElementById("lbl")?.value || "").trim(), img: canvasSnap(cv) }); }
@@ -235,7 +248,7 @@ function renderPlayer() {
   const myKey = unitKey(st, code), myTeam = teamOf(code);
   const mine = resp()[myKey];
   const hideScore = S.game.hideScores;
-  const key = JSON.stringify([st.id, st.type, st.locked, st.revealed, !!mine, mine && mine.v, me.name, hideScore ? 0 : me.score, st.timerEnd, timeUp(st), phase(st), mine && mine.rows ? mine.rows.length : 0, myTeam && myTeam.name, myTeam && myTeam.color, st.teamMode, st.type === "flags" ? flagStep(st) : 0, st.type === "yacht" ? JSON.stringify([S.game.yacht, resp()["sheet_" + code], resp()["pred_" + code]]) : 0, st.type === "duel" ? duelKeyFor(code) : 0, st.type === "wordle" ? [wprac.on, wprac.i] : 0, st.type === "order" && osel.sid === st.id ? osel.s.join() : 0]);
+  const key = JSON.stringify([st.id, st.type, st.locked, st.revealed, !!mine, mine && mine.v, me.name, hideScore ? 0 : me.score, st.timerEnd, timeUp(st), phase(st), mine && mine.rows ? mine.rows.length : 0, myTeam && myTeam.name, myTeam && myTeam.color, st.teamMode, st.type === "flags" ? flagStep(st) : 0, st.type === "yacht" ? JSON.stringify([S.game.yacht, resp()["sheet_" + code], resp()["pred_" + code]]) : 0, st.type === "duel" ? duelKeyFor(code) : 0, st.type === "wordle" ? [wprac.on, wprac.i] : 0, st.type === "order" && osel.sid === st.id ? [osel.s.join(), ordPenLeft() > 0] : 0]);
   if (key === lastRenderKey) return;
   // 예측 점수 입력 중에는 화면을 새로 그리지 않음
   if (st.type === "yacht" && document.activeElement && document.activeElement.closest && document.activeElement.closest("#ypred") && !resp()["pred_" + code]) return;
@@ -311,11 +324,12 @@ function renderPlayer() {
   }
   else if (st.type === "order") {
     const it = st.items || [], n = it.length;
-    if (osel.sid !== st.id) osel = { sid: st.id, s: [] };
+    ordInit(st);
     const seq = mine ? (mine.seq || []) : osel.s, dis = mine || closed || off, rv = st.revealed && mine;
     const list = `<div class="opts ord" style="--n:${n}">${it.map((o, i) => { const p = seq.indexOf(i), mark = rv ? (p >= 0 && st.ans[p] === i ? " ok" : " ng") : ""; return `<button class="opt ${p >= 0 ? "sel" : ""}${mark}" data-ord="${i}" ${dis ? "disabled" : ""}><span class="k">${p >= 0 ? p + 1 : ""}</span><span class="ot">${esc(o)}</span>${rv ? `<span class="oa">${ordRank(st, i)}</span>` : ""}</button>`; }).join("")}</div>`;
-    body = `${q || `<div class="q">순서대로 눌러주세요</div>`}${timer}${banner}${off && !mine ? `<div class="muted" style="text-align:center">보기 ${n}개가 시작과 함께 나와요.<br>맞는 순서대로 차례로 누르세요. 다시 누르면 빠져요.</div>` : list}
-      ${mine ? (rv ? `<div class="done-msg">${mine.v || 0} / ${n} 자리 정답 <span class="muted small">· 오른쪽 숫자가 정답 순서</span></div>` : `<div class="done-msg">제출 완료</div>`) : closed ? endMsg : off ? "" : `<div class="row ordbar"><button class="ghost sm" id="ordUndo" ${seq.length ? "" : "disabled"}>하나 취소</button><button class="ghost sm" id="ordClr" ${seq.length ? "" : "disabled"}>처음부터</button></div><button class="primary" id="ordBtn" ${seq.length < n ? "disabled" : ""}>${seq.length < n ? `${seq.length} / ${n} 선택` : "제출"}</button>`}`;
+    if (!mine && !closed && !off && ordPenLeft() > 0) body = `${timer}<div class="ordwrong"><div class="ow1">오답!</div><div class="ow2">10초 뒤 다시 시도하세요!</div><div class="ow3" data-open>${Math.ceil(ordPenLeft() / 1000)}</div></div>`;
+    else body = `${q || `<div class="q">순서대로 눌러주세요</div>`}${timer}${banner}${off && !mine ? `<div class="muted" style="text-align:center">보기 ${n}개가 시작과 함께 나와요.<br>맞는 순서대로 차례로 누르세요. 다시 누르면 빠져요.<br>틀리면 10초 뒤에 다시 도전해요.</div>` : list}
+      ${mine ? (rv ? `<div class="done-msg">${mine.v || 0} / ${n} 자리 정답 <span class="muted small">· 오른쪽 숫자가 정답 순서</span></div>` : mine.v === n ? `<div class="done-msg">정답!${mine.tries > 1 ? ` (${mine.tries}번째 시도)` : ""}</div>` : `<div class="done-msg">제출 완료</div>`) : closed ? endMsg : off ? "" : `<div class="row ordbar"><button class="ghost sm" id="ordUndo" ${seq.length ? "" : "disabled"}>하나 취소</button><button class="ghost sm" id="ordClr" ${seq.length ? "" : "disabled"}>처음부터</button></div><button class="primary" id="ordBtn" ${seq.length < n ? "disabled" : ""}>${seq.length < n ? `${seq.length} / ${n} 선택` : "제출"}</button>`}`;
   }
   else if (st.type === "yacht") body = yachtPlayerHTML(code);
   else if (st.type === "duel") body = duelPlayerHTML(code);
@@ -347,7 +361,13 @@ function renderPlayer() {
   });
   const oU = document.getElementById("ordUndo"); if (oU) oU.onclick = () => { osel.s.pop(); ordRe(); };
   const oC = document.getElementById("ordClr"); if (oC) oC.onclick = () => { osel.s = []; ordRe(); };
-  const oB = document.getElementById("ordBtn"); if (oB) oB.onclick = () => { if (osel.sid === st.id && osel.s.length === (st.items || []).length) submit({ seq: osel.s.slice(), v: ordHit(st, osel.s) }); };
+  const oB = document.getElementById("ordBtn"); if (oB) oB.onclick = () => {
+    const n = (st.items || []).length; if (osel.sid !== st.id || osel.s.length !== n || ordPenLeft() > 0) return;
+    const seq = osel.s.slice(), v = ordHit(st, seq); osel.tries++;
+    if (v === n) { ordSave(); return submit({ seq, v, tries: osel.tries }); }
+    osel.last = seq; osel.s = []; osel.pen = Date.now() + ORD_PEN; ordSave();
+    if (navigator.vibrate) navigator.vibrate([80, 60, 80]); ordRe();
+  };
   const chb = document.getElementById("chBtn");
   if (chb) chb.onclick = () => { if (csel.sid === st.id && csel.v != null) submit({ v: csel.v }); };
   const inp = document.getElementById("inp");
@@ -621,7 +641,7 @@ function buildHost() {
       : t === "flags" ? `<div class="grid2"><div class="field"><label>보여줄 국기 수</label><input id="fN" type="number" value="10" min="3" max="20"></div><div class="field"><label>국기당 노출 시간(초)</label><input id="fPer" type="number" value="3" min="0.5" step="0.5"></div><div class="field"><label>반복 횟수 (같은 순서로 다시 보여주기)</label><input id="fRep" type="number" value="1" min="1" max="5"></div><div class="field"><label>보기 수</label><input id="fC" type="number" value="25" min="6" max="40"></div><div class="field"><label>고를 개수</label><input id="fPick" type="number" value="5" min="1" max="20"></div><div class="field"><label>국가 범위</label><select id="fLv"><option value="easy">유명한 나라 50개</option><option value="hard">전체 115개 (덜 유명한 나라 포함)</option></select></div><label class="row small" style="align-self:end"><input type="checkbox" id="fSim" checked style="width:auto"> 보기에 닮은 국기 우선 섞기</label><label class="row small" style="align-self:end"><input type="checkbox" id="fPhone" checked style="width:auto"> 외우는 국기를 휴대폰에도 보여주기</label></div>`
       : t === "wordle" ? `<div class="grid2"><div class="field"><label>정답 (단어로 쓰면 낱자로 나눠요 · 5칸)</label><input id="sAns" placeholder="예: 사과 → ㅅㅏㄱㅗㅏ"><div class="small" id="sAnsK"></div></div><div class="field"><label>시도 횟수</label><input id="sMax" type="number" value="6" min="1" max="10"></div></div>`
       : t === "order" ? `<div class="field"><label>보기 (한 줄에 하나 · <b>정답 순서대로</b> 써요 · 2~10개 · 화면에는 섞여서 나가요)</label><textarea id="sOrd" rows="6" placeholder="예) 첫 MT&#10;첫 정모&#10;5주년 MT"></textarea></div>
-        <div class="small muted">점수: 제자리에 놓은 보기 수 → 같으면 먼저 낸 순서로 등수</div>`
+        <div class="small muted">다 맞아야 제출돼요. 틀리면 오답 표시 후 10초 뒤 다시 도전 → 먼저 맞힌 순서로 등수 (시간 안에 못 맞히면 마지막 시도의 맞은 자리 수로 뒤 순위)</div>`
       : t === "input" ? `<div class="field"><label>입력칸 안내</label><input id="sPh" placeholder="예: 1~15 중 숫자"></div>` : "";
   };
   $("sType").onchange = () => { extra(); drawYOrder(); drawDOrder(); }; extra(); drawYOrder(); drawDOrder();
@@ -784,7 +804,7 @@ function resultsHTML(forScreen) {
   if (st.type === "order") {
     const n = (st.items || []).length, t0 = st.startAt || 0;
     const sorted = entries.sort((a, b) => (b.v || 0) - (a.v || 0) || a.at - b.at);
-    return `${ordAnsHTML(st)}<div class="cards">${sorted.map((r, i) => card(r, `${i + 1}등`, `${r.v || 0}/${n}`, `<span class="ordseq">${(r.seq || []).map((x, p) => `<i class="${st.ans[p] === x ? "ok" : "ng"}">${ordRank(st, x)}</i>`).join("")}</span><span class="sub">${r.v === n ? "완벽 · " : ""}${typeof r.at === "number" && t0 ? fmt(r.at - t0) + "초" : ""}${r.auto ? " · 자동 제출" : ""}</span>`)).join("") || `<div class="muted">아직 제출이 없어요</div>`}</div>`;
+    return `${ordAnsHTML(st)}<div class="cards">${sorted.map((r, i) => card(r, `${i + 1}등`, `${r.v || 0}/${n}`, `<span class="ordseq">${(r.seq || []).map((x, p) => `<i class="${st.ans[p] === x ? "ok" : "ng"}">${ordRank(st, x)}</i>`).join("")}</span><span class="sub">${r.tries > 1 || (r.tries && r.v !== n) ? `${r.tries}번째 · ` : ""}${typeof r.at === "number" && t0 ? fmt(r.at - t0) + "초" : ""}${r.auto ? " · 시간 끝" : ""}</span>`)).join("") || `<div class="muted">아직 제출이 없어요</div>`}</div>`;
   }
   if (st.type === "flags") {
     const sorted = entries.sort((a, b) => (b.v || 0) - (a.v || 0) || a.at - b.at);
