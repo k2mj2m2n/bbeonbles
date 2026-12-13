@@ -3,7 +3,7 @@
 // 비밀 요트다이스 (준결승 변형 룰)
 // - 5개 중 1개: 직전 차례 플레이어의 최종 주사위 5개 중 내가 고른 것 / 1개: 내가 낸 숫자 카드 → 두 개는 고정
 // - 나머지 3개만 굴림(기본 2번). 아이템: 1회 더 굴리기, 홀짝 주사위(굴림 주사위 1개를 홀 1·3·5 / 짝 2·4·6 중에서만 나오게)
-// - 정해 둔 라운드가 끝나면 중간 순위만 공개(점수는 비공개). 실물 주사위를 쓰면 결과만 입력
+// - 정해 둔 라운드가 끝나면 중간 순위와 점수 공개. 실물 주사위를 쓰면 결과만 입력
 // - 족보 기입은 본인 폰에서 비공개, 같은 족보 중복 기입 불가
 // - 마지막에 다른 사람이 기입에 성공한 족보 맞히기 → 한 사람을 전부 맞히면 보너스
 // 상태: game/yacht, 점수표: responses/{무대}/sheet_{코드}, 예측: responses/{무대}/pred_{코드}
@@ -53,9 +53,9 @@ const yOeLabel = oe => oe ? (oe.p === "odd" ? "홀 주사위" : "짝 주사위")
 function yRanks(y) {
   const t = Object.fromEntries(y.order.map(c => [c, yTotal(ySheet(c)).total]));
   const o = y.order.slice().sort((a, b) => t[b] - t[a]);
-  return o.map(c => ({ code: c, rank: 1 + o.filter(x => t[x] > t[c]).length }));
+  return o.map(c => ({ code: c, total: t[c], rank: 1 + o.filter(x => t[x] > t[c]).length }));
 }
-const yMidHTML = (y, me) => `<div class="cards">${yRanks(y).map(r => `<div class="cardp ${r.rank === 1 ? "top1" : ""}" style="${r.code === me ? "box-shadow:inset 0 0 0 2px var(--amber)" : ""}"><span class="rk">${r.rank}위</span><span class="nm">${esc(yName(r.code))}</span></div>`).join("")}</div>`;
+const yMidHTML = (y, me) => `<div class="cards">${yRanks(y).map(r => `<div class="cardp ${r.rank === 1 ? "top1" : ""}" style="${r.code === me ? "box-shadow:inset 0 0 0 2px var(--amber)" : ""}"><span class="rk">${r.rank}위</span><span class="nm">${esc(yName(r.code))}</span><span class="sc">${r.total}</span></div>`).join("")}</div>`;
 // 라운드별 차례 순서: 라운드마다 섞어서 '누가 누구에게 넘기는지'가 매번 바뀌게. 같은 짝이 겹치지 않는 순서를 우선 고름
 function yPlanOrders(order, rounds) {
   const seen = {}, key = (a, b) => a + ">" + b, out = [order.slice()];
@@ -145,7 +145,7 @@ function yachtPlayerHTML(code) {
   const inGame = (y.order || []).includes(code), t = y.turn;
   const tk = t ? `${y.round}-${y.ti}` : y.phase;
   if (yLocal.turnKey !== tk) yLocal = { ...yLocal, turnKey: tk, card: null, joker: null, free: [0, 0, 0], cat: null, take: null, oe: null, fl: null };
-  if (y.phase === "mid") return `<div class="q">중간 순위 · ${y.settings.mid}라운드 종료</div><div class="ymeta">점수는 비공개 · 순위만 공개돼요</div>${inGame ? yMidHTML(y, code) : yMidHTML(y, null)}<div class="wait-msg">진행자가 이어서 진행하면 다시 시작해요</div>${inGame ? ySheetHTML(code, null) : ""}`;
+  if (y.phase === "mid") return `<div class="q">중간 순위 · ${y.settings.mid}라운드 종료</div><div class="ymeta">지금까지의 순위와 점수예요</div>${inGame ? yMidHTML(y, code) : yMidHTML(y, null)}<div class="wait-msg">진행자가 이어서 진행하면 다시 시작해요</div>${inGame ? ySheetHTML(code, null) : ""}`;
   if (y.phase === "play" && t) {
     const mine = t.code === code;
     let h = `<div class="ymeta">${y.round} / ${y.settings.rounds} 라운드 · <b>${esc(yName(t.code))}</b> 차례</div>${yDiceRow(y, code)}`;
@@ -265,7 +265,7 @@ function yachtScreenHTML(st) {
       ${l && l.to ? (l.passed == null ? `<div class="mid">${esc(yName(l.to))}님이 ${esc(yName(l.code))}님의 주사위 <b style="color:var(--amber)">${(l.dice || []).join(" · ")}</b> 중에서 고르는 중</div>` : `<div class="mid">${esc(yName(l.to))}님이 ${esc(yName(l.code))}님의 주사위 중 <b style="color:var(--amber)">${l.passed}</b>을(를) 가져갔어요 <span class="muted">(${(l.dice || []).join(" · ")})</span></div>`) : ""}
       ${y.rorders ? `<div class="ymeta">이번 라운드 순서: ${yTurnOrder(y).map(c => `<span style="${c === y.turn.code ? "color:var(--amber);font-weight:900" : ""}">${esc(yName(c))}</span>`).join(" → ")}</div>` : ""}${players}`;
   }
-  if (y.phase === "mid") return `<div class="big">중간 순위 · ${y.settings.mid}라운드 종료</div><div class="mid">점수는 비공개 · 순위만 공개</div>${yMidHTML(y, null)}`;
+  if (y.phase === "mid") return `<div class="big">중간 순위 · ${y.settings.mid}라운드 종료</div><div class="mid">지금까지의 순위와 점수</div>${yMidHTML(y, null)}`;
   if (y.phase === "predict") {
     const n = y.order.filter(c => yPred(c)).length;
     return `<div class="big">족보 맞히기 시간</div><div class="mid">다른 사람이 기입에 성공한 족보를 맞혀보세요 · 숫자 칸은 같은 눈 3개 이상이면 성공 · 한 사람을 다 맞히면 +${y.settings.bonusPer}점</div><div class="mid">${n} / ${y.order.length} 제출</div>
