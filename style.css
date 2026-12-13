@@ -326,3 +326,4 @@ html:has(.player:not(.yscroll)),body:has(.player:not(.yscroll)){overflow:hidden;
 .ycell.oe .die{box-shadow:inset 0 -3px 0 #c9c9cf,0 0 0 3px #a06bff}.ycell.oe span{color:#c4a3ff;font-weight:700}
 .yitems{display:flex;flex-direction:column;gap:6px;margin:6px 0}.yitems.row{flex-direction:row}
 .yitem-used{color:#c4a3ff}
+.yitems.row button{flex:1;white-space:nowrap}

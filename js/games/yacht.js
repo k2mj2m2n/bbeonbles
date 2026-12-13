@@ -34,9 +34,12 @@ const yPred = code => resp()["pred_" + code] || null;
 const yName = c => S.players[c]?.name || c;
 const rollD = () => 1 + Math.floor(Math.random() * 6);
 const yDice = t => [t.a?.v ?? null, t.b?.v ?? null, ...(t.free || [null, null, null])];
-const yNewTurn = (code, a, offer) => ({ code, a: a || null, offer: offer || null, b: null, free: [0, 0, 0], held: [false, false, false], rolls: 0, extra: 0, oe: null, step: offer ? "take" : "card" });
+const yNewTurn = (code, a, offer) => ({ code, a: a || null, offer: offer || null, b: null, free: [0, 0, 0], held: [false, false, false], rolls: 0, extra: 0, oe: null, fl: null, step: offer ? "take" : "card" });
 const yMaxR = (y, t) => (y.settings.rolls || 3) + (t && t.extra ? 1 : 0);
-const yItLeft = (y, code, k) => Math.max(0, (k === "re" ? y.settings.itRe ?? 2 : y.settings.itOe ?? 2) - ((((y.items || {})[code] || {})[k]) || 0));
+const YIT = { re: "itRe", oe: "itOe", fl: "itFl" };
+const yItLeft = (y, code, k) => Math.max(0, (y.settings[YIT[k]] ?? 2) - ((((y.items || {})[code] || {})[k]) || 0));
+// 카드 주사위 완전 비공개: 차례가 끝나도 안 보이고, 다음 사람 후보에서도 빠짐
+const ySecret = y => !!y.settings.secretCard;
 const rollPar = p => (p === "odd" ? [1, 3, 5] : [2, 4, 6])[Math.floor(Math.random() * 3)];
 const yOeLabel = oe => oe ? (oe.p === "odd" ? "홀 주사위" : "짝 주사위") : "";
 // 중간·최종 순위 (점수 동점은 같은 순위)
@@ -81,19 +84,20 @@ function yachtAdvance(y) {
   const t = y.turn, dice = yDice(t); let ti = y.ti + 1, round = y.round;
   if (ti >= y.order.length) { ti = 0; round++; }
   const done = round > y.settings.rounds, to = done ? null : yTurnOrder(y, round)[ti];
-  const u = { ti, round, last: { code: t.code, dice, passed: null, to } };
+  const vals = ySecret(y) ? dice.filter((_, i) => i !== 1) : dice;
+  const u = { ti, round, last: { code: t.code, dice: vals, passed: null, to } };
   if (done) { u.phase = "predict"; u.turn = null; }
-  else { u.turn = yNewTurn(to, null, { vals: dice, from: t.code }); if (round > y.round && y.settings.mid && y.round === y.settings.mid) u.phase = "mid"; }
+  else { u.turn = yNewTurn(to, null, { vals, from: t.code }); if (round > y.round && y.settings.mid && y.round === y.settings.mid) u.phase = "mid"; }
   update(ref(db, "game/yacht"), u);
 }
 // 공개 주사위 줄 (모니터·플레이어 공통). 카드 주사위는 '턴 종료 후 공개' 설정이면 ?로 가림
 function yDiceRow(y, viewer) {
   const t = y.turn; if (!t) return "";
-  const hideB = y.settings.reveal === "end" && viewer !== t.code;
+  const hideB = (ySecret(y) || y.settings.reveal === "end") && viewer !== t.code;
   const free = t.rolls > 0 || !y.settings.digital || (t.step !== "card" && t.step !== "roll" && t.step !== "take") ? t.free : [0, 0, 0];
   const cells = [[t.a?.v, t.a?.from ? `${esc(yName(t.a.from))}에게서 가져옴` : t.offer ? `${esc(yName(t.offer.from))} 주사위에서 고르는 중` : "첫 주사위"], [t.b ? (hideB || !t.b.v ? "?" : t.b.v) : 0, t.b ? (hideB ? "카드 (비공개)" : isJ(t.b.card) ? (t.b.v ? `조커 → ${t.b.v}` : "조커 (숫자는 마지막에)") : `카드 ${yCardLabel(t.b.card)}`) : "카드 대기"],
-    ...free.map((v, i) => [v, t.oe && t.oe.i === i ? yOeLabel(t.oe) : t.held?.[i] ? "고정" : "굴림", t.held?.[i] && v ? "held" : "", t.oe && t.oe.i === i])];
-  const used = [t.extra ? "1회 더 굴리기" : "", t.oe ? yOeLabel(t.oe) : ""].filter(Boolean);
+    ...free.map((v, i) => [v, t.fl && t.fl.i === i ? `뒤집음 ${t.fl.from}→${t.fl.to}` : t.oe && t.oe.i === i ? yOeLabel(t.oe) : t.held?.[i] ? "고정" : "굴림", t.held?.[i] && v ? "held" : "", (t.oe && t.oe.i === i) || (t.fl && t.fl.i === i)])];
+  const used = [t.extra ? "1회 더 굴리기" : "", t.oe ? yOeLabel(t.oe) : "", t.fl ? "주사위 뒤집기" : ""].filter(Boolean);
   return `<div class="ydice">${cells.map(([v, l, c, oe], i) => `<div class="ycell ${i < 2 ? "fix" : ""} ${c ? "hold" : ""} ${oe ? "oe" : ""}">${dieHTML(v, c || "")}<span>${l}</span></div>`).join("")}</div>
     ${used.length ? `<div class="ymeta yitem-used">아이템 사용: ${used.join(" · ")}</div>` : ""}${y.settings.digital && t.step === "roll" ? `<div class="ymeta">굴린 횟수 ${t.rolls} / ${yMaxR(y, t)}</div>` : ""}${!y.settings.digital && t.step === "roll" ? `<div class="ymeta">${t.rolls ? `${t.rolls}번째 굴림 (최대 ${yMaxR(y, t)}번) · 테두리 = 고정한 주사위` : `진행자가 실물 주사위 눈을 입력하는 중 · 최대 ${yMaxR(y, t)}번`}</div>` : ""}`;
 }
@@ -108,8 +112,11 @@ function ySheetHTML(code, dice, pick) {
 }
 // 아이템: 굴리는 단계에서 내 차례일 때만 사용
 function yItemsHTML(y, t, code, active) {
-  const re = yItLeft(y, code, "re"), oe = yItLeft(y, code, "oe"), maxR = yMaxR(y, t);
-  if (!active) return `<div class="ymeta small">남은 아이템 · 1회 더 굴리기 ${re}장 · 홀짝 주사위 ${oe}장</div>`;
+  const re = yItLeft(y, code, "re"), oe = yItLeft(y, code, "oe"), fl = yItLeft(y, code, "fl"), maxR = yMaxR(y, t);
+  if (!active) return `<div class="ymeta small">남은 아이템 · 1회 더 굴리기 ${re}장 · 홀짝 주사위 ${oe}장 · 주사위 뒤집기 ${fl}장</div>`;
+  if (yLocal.fl) return `<div class="yitems"><div class="ymeta">뒤집을 굴림 주사위를 고르세요 (반대편 눈으로 바뀌어요 · 1↔6 2↔5 3↔4)</div>
+      <div class="row" style="justify-content:center;flex-wrap:nowrap">${t.free.map((v, i) => v ? `<button class="sm ${yLocal.fl.i === i ? "amber" : "ghost"}" data-yfli="${i}">${i + 1}번 ${v}→${7 - v}</button>` : "").join("")}</div>
+      <div class="row" style="justify-content:center;flex-wrap:nowrap"><button class="sm ghost" data-yitem="flx">취소</button><button class="sm blue" data-yitem="flok" ${yLocal.fl.i != null ? "" : "disabled"}>뒤집기</button></div></div>`;
   if (yLocal.oe) {
     const free = t.free.map((v, i) => i).filter(i => !t.held[i]);
     return `<div class="yitems"><div class="ymeta">홀짝 주사위로 바꿀 굴림 주사위를 누르고 홀 · 짝을 고르세요</div>
@@ -118,8 +125,9 @@ function yItemsHTML(y, t, code, active) {
       <div class="row" style="justify-content:center;flex-wrap:nowrap"><button class="sm ghost" data-yitem="oex">취소</button><button class="sm blue" data-yitem="oeok" ${yLocal.oe.i != null && yLocal.oe.p ? "" : "disabled"}>홀짝 주사위 사용</button></div></div>`;
   }
   return `<div class="yitems row" style="justify-content:center;flex-wrap:nowrap">
-    <button class="sm ${t.extra || re <= 0 ? "ghost" : "amber"}" data-yitem="re" ${t.extra || re <= 0 ? "disabled" : ""}>1회 더 굴리기 (${re}장)</button>
-    <button class="sm ${t.oe || oe <= 0 || t.rolls >= maxR ? "ghost" : "amber"}" data-yitem="oe" ${t.oe || oe <= 0 || t.rolls >= maxR ? "disabled" : ""}>홀짝 주사위 (${oe}장)</button></div>`;
+    <button class="sm ${t.extra || re <= 0 ? "ghost" : "amber"}" data-yitem="re" ${t.extra || re <= 0 ? "disabled" : ""}>+1 굴리기 ${re}장</button>
+    <button class="sm ${t.oe || oe <= 0 || t.rolls >= maxR ? "ghost" : "amber"}" data-yitem="oe" ${t.oe || oe <= 0 || t.rolls >= maxR ? "disabled" : ""}>홀짝 ${oe}장</button>
+    <button class="sm ${t.fl || fl <= 0 || !t.rolls ? "ghost" : "amber"}" data-yitem="fl" ${t.fl || fl <= 0 || !t.rolls ? "disabled" : ""}>뒤집기 ${fl}장</button></div>`;
 }
 function yHandHTML(y, code, selectable) {
   const hand = yHand(y, code);
@@ -129,7 +137,7 @@ function yachtPlayerHTML(code) {
   const y = Y(); if (!y) return `<div class="q">비밀 요트다이스 준비 중</div>`;
   const inGame = (y.order || []).includes(code), t = y.turn;
   const tk = t ? `${y.round}-${y.ti}` : y.phase;
-  if (yLocal.turnKey !== tk) yLocal = { ...yLocal, turnKey: tk, card: null, joker: null, free: [0, 0, 0], cat: null, take: null, oe: null };
+  if (yLocal.turnKey !== tk) yLocal = { ...yLocal, turnKey: tk, card: null, joker: null, free: [0, 0, 0], cat: null, take: null, oe: null, fl: null };
   if (y.phase === "mid") return `<div class="q">중간 순위 · ${y.settings.mid}라운드 종료</div><div class="ymeta">점수는 비공개 · 순위만 공개돼요</div>${inGame ? yMidHTML(y, code) : yMidHTML(y, null)}<div class="wait-msg">진행자가 이어서 진행하면 다시 시작해요</div>${inGame ? ySheetHTML(code, null) : ""}`;
   if (y.phase === "play" && t) {
     const mine = t.code === code;
@@ -185,7 +193,7 @@ function yachtPlayerBind(code, st) {
   const y = Y(); if (!y) return;
   const t = y.turn, rr = () => { lastRenderKey = ""; renderPlayer(); };
   $app.onclick = e => {
-    const el = e.target.closest("[data-ycard],[data-yjok],[data-yhold],[data-yset],[data-ycat],[data-ytake],[data-yitem],[data-yoei],[data-yoep],[data-yact]"); if (!el || el.disabled) return;
+    const el = e.target.closest("[data-ycard],[data-yjok],[data-yhold],[data-yset],[data-ycat],[data-ytake],[data-yitem],[data-yoei],[data-yoep],[data-yfli],[data-yact]"); if (!el || el.disabled) return;
     const d = el.dataset;
     if (d.ycard) { yLocal.card = d.ycard; if (!isJ(d.ycard)) yLocal.joker = null; return rr(); }
     if (d.yjok) { yLocal.joker = +d.yjok; return rr(); }
@@ -193,12 +201,19 @@ function yachtPlayerBind(code, st) {
     if (d.yset != null) { const i = +d.yset; yLocal.free[i] = yLocal.free[i] % 6 + 1; return rr(); }
     if (d.ycat) { yLocal.cat = d.ycat; return rr(); }
     if (d.yoei != null && yLocal.oe) { yLocal.oe.i = +d.yoei; return rr(); }
+    if (d.yfli != null && yLocal.fl) { yLocal.fl.i = +d.yfli; return rr(); }
     if (d.yoep && yLocal.oe) { yLocal.oe.p = d.yoep; return rr(); }
     if (d.yitem && t && t.step === "roll" && t.code === code) {
       const it = (y.items || {})[code] || {};
       if (d.yitem === "re" && !t.extra && yItLeft(y, code, "re") > 0) update(ref(db, "game/yacht"), { "turn/extra": 1, [`items/${code}/re`]: (it.re || 0) + 1 });
-      if (d.yitem === "oe" && !t.oe && yItLeft(y, code, "oe") > 0) { yLocal.oe = { i: t.free.findIndex((v, i) => !t.held[i]), p: null }; if (yLocal.oe.i < 0) yLocal.oe.i = null; return rr(); }
+      if (d.yitem === "oe" && !t.oe && yItLeft(y, code, "oe") > 0) { yLocal.fl = null; yLocal.oe = { i: t.free.findIndex((v, i) => !t.held[i]), p: null }; if (yLocal.oe.i < 0) yLocal.oe.i = null; return rr(); }
       if (d.yitem === "oex") { yLocal.oe = null; return rr(); }
+      if (d.yitem === "fl" && !t.fl && t.rolls && yItLeft(y, code, "fl") > 0) { yLocal.oe = null; yLocal.fl = { i: null }; return rr(); }
+      if (d.yitem === "flx") { yLocal.fl = null; return rr(); }
+      if (d.yitem === "flok" && yLocal.fl && yLocal.fl.i != null && !t.fl && yItLeft(y, code, "fl") > 0) {
+        const i = yLocal.fl.i, v = t.free[i]; yLocal.fl = null; if (!v) return rr();
+        update(ref(db, "game/yacht"), { [`turn/free/${i}`]: 7 - v, "turn/fl": { i, from: v, to: 7 - v }, [`items/${code}/fl`]: (it.fl || 0) + 1 }); return;
+      }
       if (d.yitem === "oeok" && yLocal.oe && yLocal.oe.i != null && yLocal.oe.p && !t.oe && yItLeft(y, code, "oe") > 0) {
         update(ref(db, "game/yacht"), { "turn/oe": { i: yLocal.oe.i, p: yLocal.oe.p }, [`turn/held/${yLocal.oe.i}`]: false, [`items/${code}/oe`]: (it.oe || 0) + 1 }); yLocal.oe = null; return;
       }
@@ -235,7 +250,7 @@ function yachtPlayerBind(code, st) {
 function yachtScreenHTML(st) {
   const y = Y(); if (!y) return `<div class="big">비밀 요트다이스</div><div class="mid">준비 중</div>`;
   const players = `<div class="ypl">${y.order.map(c => { const used = Object.entries(y.used?.[c] || {}).filter(([card]) => !(y.settings.reveal === "end" && y.turn && y.turn.code === c && y.turn.b && y.turn.b.card === card));
-    return `<div class="cardp ${y.turn?.code === c ? "on" : ""}"><span class="nm">${esc(yName(c))}</span><span class="sub">낸 카드 ${used.map(([card]) => yCardLabel(card)).join(" ") || "-"}</span><span class="sub">아이템 남음 · +1굴림 ${yItLeft(y, c, "re")} · 홀짝 ${yItLeft(y, c, "oe")}</span></div>`; }).join("")}</div>`;
+    return `<div class="cardp ${y.turn?.code === c ? "on" : ""}"><span class="nm">${esc(yName(c))}</span><span class="sub">${ySecret(y) ? `낸 카드 비공개 · ${Object.keys(y.used?.[c] || {}).length}장 사용` : `낸 카드 ${used.map(([card]) => yCardLabel(card)).join(" ") || "-"}`}</span><span class="sub">아이템 남음 · +1굴림 ${yItLeft(y, c, "re")} · 홀짝 ${yItLeft(y, c, "oe")} · 뒤집기 ${yItLeft(y, c, "fl")}</span></div>`; }).join("")}</div>`;
   if (y.phase === "play" && y.turn) {
     const l = y.last;
     return `<div class="big">${y.round} / ${y.settings.rounds} 라운드 · ${esc(yName(y.turn.code))} 차례</div>${yDiceRow(y, null)}
@@ -254,7 +269,7 @@ function yachtScreenHTML(st) {
 function yachtHostHTML(st) {
   const y = Y(); if (!y) return `<div class="muted">비밀 요트다이스 상태가 없어요. 무대 시작에서 다시 적용하세요.</div>`;
   const t = y.turn;
-  const status = y.phase === "play" && t ? `${y.round}/${y.settings.rounds} 라운드 · ${esc(yName(t.code))} 차례 · ${{ take: "가져올 주사위 고르는 중", card: "카드 고르는 중", roll: y.settings.digital ? "주사위 굴리는 중" : "실물 주사위 굴리는 중", score: "족보 고르는 중" }[t.step]}${t.extra ? " · 1회 더 굴리기 사용" : ""}${t.oe ? ` · ${t.oe.i + 1}번 굴림 주사위 = ${yOeLabel(t.oe)}` : ""}` : y.phase === "mid" ? `${y.settings.mid}라운드 종료 · 중간 순위 공개 중` : y.phase === "predict" ? `점수 예측 중 (${y.order.filter(c => yPred(c)).length}/${y.order.length} 제출)` : "최종 결과 공개됨";
+  const status = y.phase === "play" && t ? `${y.round}/${y.settings.rounds} 라운드 · ${esc(yName(t.code))} 차례 · ${{ take: "가져올 주사위 고르는 중", card: "카드 고르는 중", roll: y.settings.digital ? "주사위 굴리는 중" : "실물 주사위 굴리는 중", score: "족보 고르는 중" }[t.step]}${t.extra ? " · 1회 더 굴리기 사용" : ""}${t.oe ? ` · ${t.oe.i + 1}번 굴림 주사위 = ${yOeLabel(t.oe)}` : ""}${t.fl ? ` · ${t.fl.i + 1}번 주사위 뒤집음 ${t.fl.from}→${t.fl.to}` : ""}` : y.phase === "mid" ? `${y.settings.mid}라운드 종료 · 중간 순위 공개 중` : y.phase === "predict" ? `점수 예측 중 (${y.order.filter(c => yPred(c)).length}/${y.order.length} 제출)` : "최종 결과 공개됨";
   const head = `<tr><th></th>${y.order.map(c => `<th>${esc(yName(c))}</th>`).join("")}</tr>`;
   const rows = YCATS.map(([k, label]) => `<tr><td>${label}</td>${y.order.map(c => `<td>${ySheet(c)[k] ?? ""}</td>`).join("")}</tr>`).join("");
   const tots = y.order.map(c => yTotal(ySheet(c)));
@@ -292,6 +307,7 @@ function yachtHostAction(act) {
     if (t.b) u[`used/${t.code}/${t.b.card}`] = null;
     if (t.extra) u[`items/${t.code}/re`] = Math.max(0, (it.re || 0) - 1);
     if (t.oe) u[`items/${t.code}/oe`] = Math.max(0, (it.oe || 0) - 1);
+    if (t.fl) u[`items/${t.code}/fl`] = Math.max(0, (it.fl || 0) - 1);
     const st = stage();
     update(ref(db, "game/yacht"), u); logAct(`요트: ${yName(t.code)} 차례 처음부터 (${st.title || ""})`);
   }
@@ -304,7 +320,7 @@ function yachtHostAction(act) {
 let yOrder = [];
 // 진행자 실물 주사위 입력 초안 (적용을 눌러야 모니터·플레이어에 보임)
 let yDraft = { key: null, free: [0, 0, 0], held: [false, false, false] };
-const yDraftFor = t => { const k = `${t.code}:${t.b?.card || ""}:${t.a?.v || ""}`; if (yDraft.key !== k) yDraft = { key: k, free: [...(t.free || [0, 0, 0])], held: [...(t.held || [false, false, false])] }; return yDraft; };
+const yDraftFor = t => { const k = `${t.code}:${t.b?.card || ""}:${t.a?.v || ""}:${t.fl ? t.fl.i + "-" + t.fl.to : ""}`; if (yDraft.key !== k) yDraft = { key: k, free: [...(t.free || [0, 0, 0])], held: [...(t.held || [false, false, false])] }; return yDraft; };
 const yLive = () => { try { return localStorage.getItem("bb_ylive") === "1"; } catch { return false; } };
 function yApplyDraft(final) {
   const y = Y(), t = y && y.turn; if (!t || t.step !== "roll") return;
