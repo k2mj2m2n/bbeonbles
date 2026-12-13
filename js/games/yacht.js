@@ -14,7 +14,7 @@ const yCounts = d => { const c = [0, 0, 0, 0, 0, 0, 0]; d.forEach(x => c[x]++); 
 const yMax = d => Math.max(...yCounts(d));
 const YCATS = [
   ["c1", "1", d => yN(d, 1)], ["c2", "2", d => yN(d, 2)], ["c3", "3", d => yN(d, 3)], ["c4", "4", d => yN(d, 4)], ["c5", "5", d => yN(d, 5)], ["c6", "6", d => yN(d, 6)],
-  ["k4", "포카드", d => yMax(d) >= 4 ? ySum(d) : 0],
+  ["k3", "트리플", d => yMax(d) >= 3 ? ySum(d) : 0], ["k4", "포카드", d => yMax(d) >= 4 ? ySum(d) : 0],
   ["fh", "풀하우스", d => yCounts(d).filter(Boolean).sort((a, b) => a - b).join() === "2,3" ? 25 : 0],
   ["ss", "스몰 스트레이트", d => { const s = new Set(d); return [[1, 2, 3, 4], [2, 3, 4, 5], [3, 4, 5, 6]].some(r => r.every(x => s.has(x))) ? 30 : 0; }],
   ["ls", "라지 스트레이트", d => { const s = [...new Set(d)].sort().join(""); return s === "12345" || s === "23456" ? 40 : 0; }],
@@ -25,7 +25,7 @@ function yTotal(sheet) {
   const low = YCATS.filter(c => !YUPPER.includes(c[0])).reduce((s, c) => s + (sheet[c[0]] || 0), 0);
   return { up, bonus, low, total: up + bonus + low };
 }
-const YCARDS = ["1a", "1b", "2a", "2b", "3a", "3b", "4a", "4b", "5a", "5b", "6a", "6b", "J", "J2"];
+const YCARDS = ["1a", "1b", "2a", "2b", "3a", "3b", "4a", "4b", "5a", "5b", "6a", "6b", "J"];
 const isJ = c => !!c && c[0] === "J";
 const yCardLabel = c => isJ(c) ? "조커" : c[0];
 const Y = () => S.game.yacht || null;
@@ -64,6 +64,8 @@ function yPlanOrders(order, rounds) {
 }
 const yTurnOrder = (y, round = y.round) => (y.rorders && y.rorders[round - 1]) || y.order;
 const yNextCode = y => { const o = yTurnOrder(y); return y.ti + 1 < o.length ? o[y.ti + 1] : yTurnOrder(y, y.round + 1)[0]; };
+// 기입할 때 쓰는 주사위 5개: 조커는 마지막에 고른 숫자로 (안 골랐으면 null)
+const yScoreDice = t => { if (t.b && isJ(t.b.card) && !t.b.v) { if (!yLocal.joker) return null; const d = yDice(t); d[1] = yLocal.joker; return d; } return yDice(t); };
 const yHand = (y, code) => YCARDS.filter(c => !(y.used?.[code] || {})[c] && (!isJ(c) || y.settings.joker));
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const dieHTML = (v, cls = "", attrs = "") => `<div class="die ${!(v >= 1 && v <= 6) && v !== "?" ? "empty" : ""} ${cls}" ${attrs}>${v >= 1 && v <= 6 ? Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[v].includes(i) ? "p" : ""}"></i>`).join("") : `<b>${v === "?" ? "?" : ""}</b>`}</div>`;
@@ -89,7 +91,7 @@ function yDiceRow(y, viewer) {
   const t = y.turn; if (!t) return "";
   const hideB = y.settings.reveal === "end" && viewer !== t.code;
   const free = t.rolls > 0 || !y.settings.digital || (t.step !== "card" && t.step !== "roll" && t.step !== "take") ? t.free : [0, 0, 0];
-  const cells = [[t.a?.v, t.a?.from ? `${esc(yName(t.a.from))}에게서 가져옴` : t.offer ? `${esc(yName(t.offer.from))} 주사위에서 고르는 중` : "첫 주사위"], [t.b ? (hideB ? "?" : t.b.v) : 0, t.b ? (hideB ? "카드 (비공개)" : `카드 ${yCardLabel(t.b.card)}`) : "카드 대기"],
+  const cells = [[t.a?.v, t.a?.from ? `${esc(yName(t.a.from))}에게서 가져옴` : t.offer ? `${esc(yName(t.offer.from))} 주사위에서 고르는 중` : "첫 주사위"], [t.b ? (hideB || !t.b.v ? "?" : t.b.v) : 0, t.b ? (hideB ? "카드 (비공개)" : isJ(t.b.card) ? (t.b.v ? `조커 → ${t.b.v}` : "조커 (숫자는 마지막에)") : `카드 ${yCardLabel(t.b.card)}`) : "카드 대기"],
     ...free.map((v, i) => [v, t.oe && t.oe.i === i ? yOeLabel(t.oe) : t.held?.[i] ? "고정" : "굴림", t.held?.[i] && v ? "held" : "", t.oe && t.oe.i === i])];
   const used = [t.extra ? "1회 더 굴리기" : "", t.oe ? yOeLabel(t.oe) : ""].filter(Boolean);
   return `<div class="ydice">${cells.map(([v, l, c, oe], i) => `<div class="ycell ${i < 2 ? "fix" : ""} ${c ? "hold" : ""} ${oe ? "oe" : ""}">${dieHTML(v, c || "")}<span>${l}</span></div>`).join("")}</div>
@@ -138,8 +140,8 @@ function yachtPlayerHTML(code) {
         <button class="primary" data-yact="take" ${yLocal.take != null ? "" : "disabled"}>이 주사위 가져오기</button>`;
     } else if (mine && t.step === "card") {
       h += yHandHTML(y, code, true);
-      if (isJ(yLocal.card)) h += `<div class="ymeta">조커: 원하는 숫자를 고르세요</div><div class="yhand">${[1, 2, 3, 4, 5, 6].map(v => `<button class="ycard ${yLocal.joker === v ? "sel" : ""}" data-yjok="${v}">${v}</button>`).join("")}</div>`;
-      const ok = yLocal.card && (!isJ(yLocal.card) || yLocal.joker);
+      if (isJ(yLocal.card)) h += `<div class="ymeta">조커: 숫자는 주사위를 다 굴린 뒤 족보를 기입하기 전에 정해요</div>`;
+      const ok = !!yLocal.card;
       h += `<button class="primary" data-yact="card" ${ok ? "" : "disabled"}>이 카드 내기 (바꿀 수 없어요)</button>`;
     } else if (mine && t.step === "roll" && y.settings.digital) {
       h += `<div class="ymeta">굴릴 주사위 3개 · 눌러서 고정/해제</div><div class="ydice three">${t.free.map((v, i) => `<div class="ycell">${dieHTML(v, t.held[i] ? "held" : "", t.rolls ? `data-yhold="${i}"` : "")}<span>${t.held[i] ? "고정" : ""}</span></div>`).join("")}</div>
@@ -147,10 +149,11 @@ function yachtPlayerHTML(code) {
     } else if (mine && t.step === "roll") {
       h += `<div class="wait-msg">실물 주사위를 굴리세요 · 진행자가 결과를 입력하면 여기에 바로 보여요</div>${yItemsHTML(y, t, code, true)}`;
     } else if (mine && t.step === "score") {
-      const sh = ySheet(code), c = YCATS.find(x => x[0] === yLocal.cat);
+      const c = YCATS.find(x => x[0] === yLocal.cat), jk = t.b && isJ(t.b.card), dice = yScoreDice(t);
+      if (jk) h += `<div class="ymeta">조커 숫자를 고르세요 (기록하면 바꿀 수 없어요)</div><div class="yhand">${[1, 2, 3, 4, 5, 6].map(v => `<button class="ycard ${yLocal.joker === v ? "sel" : ""}" data-yjok="${v}">${v}</button>`).join("")}</div>`;
       h += `<div class="ymeta">기입할 족보를 고르세요 (나만 보여요)</div>`;
-      h += `<button class="primary" data-yact="score" ${c ? "" : "disabled"}>${c ? `${c[1]}에 ${c[2](yDice(t))}점 기록` : "족보 선택"}</button>`;
-      return h + ySheetHTML(code, yDice(t), yLocal.cat);
+      h += `<button class="primary" data-yact="score" ${c && dice ? "" : "disabled"}>${jk && !dice ? "조커 숫자 먼저 선택" : c ? `${c[1]}에 ${c[2](dice)}점 기록` : "족보 선택"}</button>`;
+      return h + ySheetHTML(code, dice, yLocal.cat);
     } else if (!mine) {
       h += `<div class="wait-msg">${esc(yName(t.code))}님 차례예요</div>`;
     }
@@ -209,16 +212,16 @@ function yachtPlayerBind(code, st) {
     }
     const a = d.yact;
     if (a === "card" && t && t.step === "card" && t.code === code && yLocal.card) {
-      const v = isJ(yLocal.card) ? yLocal.joker : +yLocal.card[0]; if (!v) return;
-      update(ref(db, "game/yacht"), { "turn/b": { v, card: yLocal.card }, "turn/step": "roll", [`used/${code}/${yLocal.card}`]: y.round });
+      const b = isJ(yLocal.card) ? { card: yLocal.card, v: 0 } : { card: yLocal.card, v: +yLocal.card[0] };
+      update(ref(db, "game/yacht"), { "turn/b": b, "turn/step": "roll", [`used/${code}/${yLocal.card}`]: y.round });
     }
     if (a === "roll" && t && t.rolls < yMaxR(y, t)) update(ref(db, "game/yacht/turn"), { free: t.free.map((v, i) => t.held[i] && v ? v : t.oe && t.oe.i === i ? rollPar(t.oe.p) : rollD()), rolls: t.rolls + 1 });
     if (a === "keep" && t && t.rolls) update(ref(db, "game/yacht/turn"), { step: "score" });
     if (a === "phys" && t && yLocal.free.every(Boolean)) update(ref(db, "game/yacht/turn"), { free: [...yLocal.free], step: "score" });
     if (a === "score" && t && t.step === "score" && yLocal.cat) {
-      const c = YCATS.find(x => x[0] === yLocal.cat); if (!c || ySheet(code)[c[0]] != null) return;
-      set(ref(db, `responses/${st.id}/sheet_${code}/${c[0]}`), c[2](yDice(t)));
-      yachtAdvance(y);
+      const c = YCATS.find(x => x[0] === yLocal.cat), dice = yScoreDice(t); if (!c || !dice || ySheet(code)[c[0]] != null) return;
+      set(ref(db, `responses/${st.id}/sheet_${code}/${c[0]}`), c[2](dice));
+      yachtAdvance({ ...y, turn: { ...t, b: { ...t.b, v: dice[1] } } });
     }
     if (a === "pred") {
       const vals = {}; let ok = true;
