@@ -327,3 +327,5 @@ html:has(.player:not(.yscroll)),body:has(.player:not(.yscroll)){overflow:hidden;
 .yitems{display:flex;flex-direction:column;gap:6px;margin:6px 0}.yitems.row{flex-direction:row}
 .yitem-used{color:#c4a3ff}
 .yitems.row button{flex:1;white-space:nowrap}
+.ypp{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}.ypn{font-weight:800}
+.ypc{display:flex;flex-wrap:wrap;gap:6px}.ypc button{padding:6px 10px;white-space:nowrap}

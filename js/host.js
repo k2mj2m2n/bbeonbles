@@ -145,7 +145,7 @@ function buildHost() {
       : t === "yacht" ? `<div class="field"><label>참가자 순서 (누른 순서대로 1번부터 · 다시 누르면 빠져요)</label><div class="row" id="yOrder"></div></div>
         <div class="grid2" style="margin-top:6px"><div class="field"><label>라운드 수 (족보 12개)</label><input id="yRounds" type="number" value="12" min="1" max="12"></div><div class="field"><label>중간 순위 공개 (이 라운드 끝난 뒤 · 0=안 함)</label><input id="yMid" type="number" value="6" min="0" max="12"></div>
         <div class="field"><label>기본 굴림 횟수</label><input id="yRolls" type="number" value="2" min="1" max="3"></div><div class="field"><label>아이템 장수 (1회 더 굴리기 / 홀짝 주사위 / 주사위 뒤집기)</label><div class="row" style="flex-wrap:nowrap"><input id="yItRe" type="number" value="2" min="0" max="5"><input id="yItOe" type="number" value="2" min="0" max="5"><input id="yItFl" type="number" value="2" min="0" max="5"></div></div><div class="field"><label>낸 카드 공개 시점</label><select id="yReveal"><option value="end">차례가 끝난 뒤</option><option value="now">내자마자</option></select></div>
-        <div class="field"><label>예측 보너스 (맞힌 1명당)</label><input id="yBonus" type="number" value="15" min="0"></div><div class="field"><label>예측 정답 범위 (±점)</label><input id="yTol" type="number" value="10" min="0"></div>
+        <div class="field"><label>족보 맞히기 보너스 (한 사람의 성공 족보를 전부 맞히면)</label><input id="yBonus" type="number" value="10" min="0"></div>
         </div><div class="ychk"><label class="row small"><input type="checkbox" id="yDigital" style="width:auto"> 앱에서 주사위 굴리기 (끄면 실물 주사위 결과를 입력)</label><label class="row small"><input type="checkbox" id="yJoker" checked style="width:auto"> 조커 카드 사용 (1장 · 숫자는 기입 직전에 결정)</label>
         <label class="row small"><input type="checkbox" id="ySecret" style="width:auto"> 카드 주사위 완전 비공개 (끝까지 안 보이고 다음 사람은 나머지 4개 중에서 가져감)</label><label class="row small"><input type="checkbox" id="yShuf" checked style="width:auto"> 라운드마다 차례 순서 섞기 (주사위를 가져오는 상대가 매번 바뀜)</label></div>`
       : t === "duel" ? `<div class="field"><label>지금 순위 (누른 순서대로 1위부터 · 다시 누르면 빠져요)</label><div class="row" id="dOrder"></div><div class="row" style="margin-top:6px"><button class="sm ghost" type="button" id="dFill">현재 점수 순으로 채우기</button><button class="sm ghost" type="button" id="dClear">비우기</button></div></div>
@@ -192,7 +192,7 @@ function buildHost() {
     if (t === "yacht") {
       const order = yOrder.filter(c => S.players[c]);
       if (order.length < 2) { $("sErr").textContent = "참가자를 2명 이상 순서대로 눌러주세요"; return; }
-      yInit = yachtInit(order, { rounds: Math.max(1, Math.min(12, Math.round(Number($("yRounds").value) || 12))), mid: Math.max(0, Math.round(Number($("yMid").value) || 0)), rolls: Math.max(1, Math.min(3, Math.round(Number($("yRolls").value) || 2))), itRe: Math.max(0, Math.round(Number($("yItRe").value) || 0)), itOe: Math.max(0, Math.round(Number($("yItOe").value) || 0)), itFl: Math.max(0, Math.round(Number($("yItFl").value) || 0)), secretCard: $("ySecret").checked, reveal: $("yReveal").value, bonusPer: Math.max(0, Number($("yBonus").value) || 0), tol: Math.max(0, Number($("yTol").value) || 0), digital: $("yDigital").checked, joker: $("yJoker").checked, shuffle: $("yShuf").checked });
+      yInit = yachtInit(order, { rounds: Math.max(1, Math.min(12, Math.round(Number($("yRounds").value) || 12))), mid: Math.max(0, Math.round(Number($("yMid").value) || 0)), rolls: Math.max(1, Math.min(3, Math.round(Number($("yRolls").value) || 2))), itRe: Math.max(0, Math.round(Number($("yItRe").value) || 0)), itOe: Math.max(0, Math.round(Number($("yItOe").value) || 0)), itFl: Math.max(0, Math.round(Number($("yItFl").value) || 0)), secretCard: $("ySecret").checked, reveal: $("yReveal").value, bonusPer: Math.max(0, Number($("yBonus").value) || 0), digital: $("yDigital").checked, joker: $("yJoker").checked, shuffle: $("yShuf").checked });
       st.title = st.title || "비밀 요트다이스"; $("sErr").textContent = "";
     }
     if (t === "flags") {
@@ -281,7 +281,7 @@ function buildHost() {
       if (a !== "redo" || confirm("이번 대결을 처음부터 다시 할까요? 그린 그림과 투표는 무효가 돼요")) duelHostAction(a, dh.dataset.arg);
     }
     const yh = e.target.closest("[data-yhost]"); if (yh) {
-      const msg = { redo: "지금 차례를 처음(카드 내기)부터 다시 할까요? 낸 카드는 돌려줘요.", predict: "남은 라운드를 건너뛰고 예측 단계로 갈까요?", done: "", phys: "", papply: "" }[yh.dataset.yhost];
+      const msg = { redo: "지금 차례를 처음(카드 내기)부터 다시 할까요? 낸 카드는 돌려줘요.", predict: "남은 라운드를 건너뛰고 족보 맞히기 단계로 갈까요?", done: "", phys: "", papply: "" }[yh.dataset.yhost];
       if (!msg || confirm(msg)) yachtHostAction(yh.dataset.yhost);
     }
     const ld = e.target.closest("[data-load]"); if (ld) {
