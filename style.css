@@ -322,3 +322,7 @@ html:has(.player:not(.yscroll)),body:has(.player:not(.yscroll)){overflow:hidden;
 .ordwrong .ow2{font-size:clamp(17px,5vw,22px);font-weight:700}
 .ordwrong .ow3{font-size:clamp(64px,22vw,120px);font-weight:900;line-height:1;margin-top:8px}
 @keyframes owShake{0%,100%{transform:none}20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
+/* 비밀 요트다이스 아이템 */
+.ycell.oe .die{box-shadow:inset 0 -3px 0 #c9c9cf,0 0 0 3px #a06bff}.ycell.oe span{color:#c4a3ff;font-weight:700}
+.yitems{display:flex;flex-direction:column;gap:6px;margin:6px 0}.yitems.row{flex-direction:row}
+.yitem-used{color:#c4a3ff}
