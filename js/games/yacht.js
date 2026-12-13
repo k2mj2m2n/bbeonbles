@@ -14,7 +14,7 @@ const yCounts = d => { const c = [0, 0, 0, 0, 0, 0, 0]; d.forEach(x => c[x]++); 
 const yMax = d => Math.max(...yCounts(d));
 const YCATS = [
   ["c1", "1", d => yN(d, 1)], ["c2", "2", d => yN(d, 2)], ["c3", "3", d => yN(d, 3)], ["c4", "4", d => yN(d, 4)], ["c5", "5", d => yN(d, 5)], ["c6", "6", d => yN(d, 6)],
-  ["k3", "트리플", d => yMax(d) >= 3 ? ySum(d) : 0], ["k4", "포카드", d => yMax(d) >= 4 ? ySum(d) : 0],
+  ["k4", "포카드", d => yMax(d) >= 4 ? ySum(d) : 0],
   ["fh", "풀하우스", d => yCounts(d).filter(Boolean).sort((a, b) => a - b).join() === "2,3" ? 25 : 0],
   ["ss", "스몰 스트레이트", d => { const s = new Set(d); return [[1, 2, 3, 4], [2, 3, 4, 5], [3, 4, 5, 6]].some(r => r.every(x => s.has(x))) ? 30 : 0; }],
   ["ls", "라지 스트레이트", d => { const s = [...new Set(d)].sort().join(""); return s === "12345" || s === "23456" ? 40 : 0; }],
@@ -40,6 +40,8 @@ const YIT = { re: "itRe", oe: "itOe", fl: "itFl" };
 const yItLeft = (y, code, k) => Math.max(0, (y.settings[YIT[k]] ?? 2) - ((((y.items || {})[code] || {})[k]) || 0));
 // 카드 주사위 완전 비공개: 차례가 끝나도 안 보이고, 다음 사람 후보에서도 빠짐
 const ySecret = y => !!y.settings.secretCard;
+// 아이템(홀짝·뒤집기) 고르는 중이면 굴리기·확정을 막음
+const yItemBusy = () => !!(yLocal.oe || yLocal.fl);
 const rollPar = p => (p === "odd" ? [1, 3, 5] : [2, 4, 6])[Math.floor(Math.random() * 3)];
 const yOeLabel = oe => oe ? (oe.p === "odd" ? "홀 주사위" : "짝 주사위") : "";
 // 중간·최종 순위 (점수 동점은 같은 순위)
@@ -153,7 +155,7 @@ function yachtPlayerHTML(code) {
       h += `<button class="primary" data-yact="card" ${ok ? "" : "disabled"}>이 카드 내기 (바꿀 수 없어요)</button>`;
     } else if (mine && t.step === "roll" && y.settings.digital) {
       h += `<div class="ymeta">굴릴 주사위 3개 · 눌러서 고정/해제</div><div class="ydice three">${t.free.map((v, i) => `<div class="ycell">${dieHTML(v, t.held[i] ? "held" : "", t.rolls ? `data-yhold="${i}"` : "")}<span>${t.held[i] ? "고정" : ""}</span></div>`).join("")}</div>
-        <div class="row" style="flex-wrap:nowrap">${t.rolls < yMaxR(y, t) ? `<button class="primary grow" data-yact="roll">굴리기 (${t.rolls}/${yMaxR(y, t)})</button>` : ""}${t.rolls ? `<button class="blue grow" data-yact="keep">이 주사위로 확정</button>` : ""}</div>${yItemsHTML(y, t, code, true)}`;
+        <div class="row" style="flex-wrap:nowrap">${t.rolls < yMaxR(y, t) ? `<button class="primary grow" data-yact="roll" ${yItemBusy() ? "disabled" : ""}>굴리기 (${t.rolls}/${yMaxR(y, t)})</button>` : ""}${t.rolls ? `<button class="blue grow" data-yact="keep" ${yItemBusy() ? "disabled" : ""}>이 주사위로 확정</button>` : ""}</div>${yItemBusy() ? `<div class="ymeta">아이템을 사용하거나 취소하면 굴리기 · 확정을 할 수 있어요</div>` : ""}${yItemsHTML(y, t, code, true)}`;
     } else if (mine && t.step === "roll") {
       h += `<div class="wait-msg">실물 주사위를 굴리세요 · 진행자가 결과를 입력하면 여기에 바로 보여요</div>${yItemsHTML(y, t, code, true)}`;
     } else if (mine && t.step === "score") {
@@ -215,7 +217,8 @@ function yachtPlayerBind(code, st) {
         update(ref(db, "game/yacht"), { [`turn/free/${i}`]: 7 - v, "turn/fl": { i, from: v, to: 7 - v }, [`items/${code}/fl`]: (it.fl || 0) + 1 }); return;
       }
       if (d.yitem === "oeok" && yLocal.oe && yLocal.oe.i != null && yLocal.oe.p && !t.oe && yItLeft(y, code, "oe") > 0) {
-        update(ref(db, "game/yacht"), { "turn/oe": { i: yLocal.oe.i, p: yLocal.oe.p }, [`turn/held/${yLocal.oe.i}`]: false, [`items/${code}/oe`]: (it.oe || 0) + 1 }); yLocal.oe = null; return;
+        const { i, p } = yLocal.oe; yLocal.oe = null;
+        update(ref(db, "game/yacht"), { "turn/oe": { i, p }, [`turn/held/${i}`]: false, [`items/${code}/oe`]: (it.oe || 0) + 1 }); return rr();
       }
       return;
     }
@@ -230,6 +233,7 @@ function yachtPlayerBind(code, st) {
       const b = isJ(yLocal.card) ? { card: yLocal.card, v: 0 } : { card: yLocal.card, v: +yLocal.card[0] };
       update(ref(db, "game/yacht"), { "turn/b": b, "turn/step": "roll", [`used/${code}/${yLocal.card}`]: y.round });
     }
+    if ((a === "roll" || a === "keep") && yItemBusy()) return;
     if (a === "roll" && t && t.rolls < yMaxR(y, t)) update(ref(db, "game/yacht/turn"), { free: t.free.map((v, i) => t.held[i] && v ? v : t.oe && t.oe.i === i ? rollPar(t.oe.p) : rollD()), rolls: t.rolls + 1 });
     if (a === "keep" && t && t.rolls) update(ref(db, "game/yacht/turn"), { step: "score" });
     if (a === "phys" && t && yLocal.free.every(Boolean)) update(ref(db, "game/yacht/turn"), { free: [...yLocal.free], step: "score" });
