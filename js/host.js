@@ -144,6 +144,7 @@ function buildHost() {
       : t === "draw" ? `<div class="grid2"><div class="field"><label>도형</label><select id="sShape">${Object.entries(SHAPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div><div class="field"><label>카테고리</label><input id="sCat" placeholder="예: 음식"></div></div>`
       : t === "hunt" ? `<div class="grid2"><div class="field"><label>숫자 묶음 (1~10 각 몇 장)</label><input id="hNum" type="number" value="6" min="1" max="20"></div><div class="field"><label>기호 묶음 (+ / − / × / ÷)</label><div class="row" style="flex-wrap:nowrap"><input id="hOa" type="number" value="8" min="0"><input id="hOs" type="number" value="6" min="0"><input id="hOm" type="number" value="12" min="0"><input id="hOd" type="number" value="4" min="0"></div></div></div>
         <label class="row small"><input type="checkbox" id="hRemain" style="width:auto"> 모니터에 남은 묶음 표시 (진행 중에도 바꿀 수 있어요)</label>
+        <label class="row small"><input type="checkbox" id="hPreview" checked style="width:auto"> 휴대폰에서 수식 결과 미리보기 (진행 중에도 바꿀 수 있어요)</label>
         <div class="small muted">추첨권 수만큼 묶음을 맞추세요 (기본: 숫자권 60 · 수식권 30). 제한 시간을 넣으면 모니터와 휴대폰에 타이머가 떠요</div>`
       : t === "yacht" ? `<div class="field"><label>참가자 순서 (누른 순서대로 1번부터 · 다시 누르면 빠져요)</label><div class="row" id="yOrder"></div></div>
         <div class="grid2" style="margin-top:6px"><div class="field"><label>라운드 수 (족보 12개)</label><input id="yRounds" type="number" value="12" min="1" max="12"></div><div class="field"><label>중간 순위 공개 (이 라운드 끝난 뒤 · 0=안 함)</label><input id="yMid" type="number" value="6" min="0" max="12"></div>
@@ -211,7 +212,7 @@ function buildHost() {
     let hInit = null;
     if (t === "hunt") {
       const g = id => Math.max(0, Math.round(Number($(id).value) || 0));
-      hInit = huntInit({ num: Math.max(1, g("hNum")), ops: { oa: g("hOa"), os: g("hOs"), om: g("hOm"), od: g("hOd") }, showRemain: $("hRemain").checked });
+      hInit = huntInit({ num: Math.max(1, g("hNum")), ops: { oa: g("hOa"), os: g("hOs"), om: g("hOm"), od: g("hOd") }, showRemain: $("hRemain").checked, preview: $("hPreview").checked });
       hHost.sel = null; st.title = st.title || "보물찾기 100 만들기";
     }
     let dInit = null;
