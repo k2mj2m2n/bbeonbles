@@ -1,6 +1,6 @@
 "use strict";
 // =================================================================
-// 보물찾기 100 만들기 (메인매치 2)
+// 수식 보물찾기 (메인매치 2)
 // - 숨겨 둔 숫자·수식 추첨권을 가져오면 진행자가 앱에서 뽑아 줌 (정해진 묶음에서 실제로 뽑음)
 // - 조커는 실물 카드: 진행자가 보유 수를 올리고 내림. 아무 숫자(1~10)나 기호로 쓰고, 사용 카드 수에는 안 셈
 // - 시간이 끝나면 각자 보유 카드로 수식을 만들어 제출
@@ -26,7 +26,7 @@ function huntInit(cfg) {
   return { deck, start: { ...deck }, hands: {}, phase: "hunt", showRemain: !!cfg.showRemain, preview: cfg.preview !== false, last: null, log: [] };
 }
 
-// 수식 계산: tok = ["n7","om","J:n3","oa",...] / 곱셈·나눗셈 먼저, 나눗셈은 나누어떨어질 때만
+// 수식 계산: tok = ["n7","om","J:n3","oa",...] / 곱셈·나눗셈 먼저, 최종 결과는 소수 넷째 자리까지 반올림
 const hTokVal = t => t.startsWith("J:") ? t.slice(2) : t;
 function hEval(tok) {
   if (!tok.length) return { ok: false, msg: "카드를 눌러 수식을 만드세요" };
@@ -38,9 +38,9 @@ function hEval(tok) {
     if (op === "oa") { acc += term; term = n; }
     else if (op === "os") { acc += term; term = -n; }
     else if (op === "om") term *= n;
-    else { if (term % n) return { ok: false, msg: "나누어떨어지지 않는 나눗셈이 있어요" }; term /= n; }
+    else term /= n;
   }
-  return { ok: true, v: acc + term };
+  return { ok: true, v: Math.round((acc + term) * 1e4) / 1e4 };  // 최종 결과는 소수 넷째 자리까지(반올림)
 }
 const hExprStr = tok => tok.map(t => t.startsWith("J:") ? `<span class="hj">${hLab(t.slice(2))}</span>` : esc(hLab(t))).join(" ");
 
@@ -49,7 +49,7 @@ function hScore(tok, hand) {
   const e = hEval(tok); if (!e.ok) return null;
   const used = tok.filter(t => !t.startsWith("J:")).length;
   const left = hCount(hand, false) - used;
-  return { v: e.v, d: Math.abs(e.v - 100), used, left, cs: used - left };
+  return { v: e.v, d: Math.round(Math.abs(e.v - 100) * 1e4) / 1e4, used, left, cs: used - left };
 }
 function hRanking() {
   const R = resp();
@@ -78,7 +78,7 @@ function huntPlayerHTML(code) {
   const hand = hHand(h, code), mine = resp()[code];
   const timer = st.timerEnd ? `<div class="timer" data-timer></div>` : "";
   const mineLast = h.last && (h.last.items || []).find(x => x.code === code);
-  if (h.phase === "hunt") return `<div class="q">보물찾기 100 만들기</div>${timer}
+  if (h.phase === "hunt") return `<div class="q">수식 보물찾기</div>${timer}
     <div class="ymeta">추첨권을 찾아 진행자에게 가져가면 카드를 뽑아 줘요. 추첨권 · 조커는 넘겨줄 수 있고, 뽑은 카드는 못 넘겨요</div>
     ${mineLast ? `<div class="hnew">방금 뽑음 · ${mineLast.cards.map(k => `<b>${esc(hLab(k))}</b>`).join(" ")}</div>` : ""}
     <div class="hsec">내 카드 <span class="muted small">${hCount(hand, false)}장${hand.J ? ` + 조커 ${hand.J}장` : ""}</span></div>${hHandHTML(hand)}`;
@@ -89,7 +89,7 @@ function huntPlayerHTML(code) {
   const sc = hScore(hLocal.tok, hand), pv = h.preview !== false;
   return `<div class="q">수식을 만들어 제출하세요</div>${timer}
     <div class="hexpr">${hLocal.tok.length ? hExprStr(hLocal.tok) : `<span class="muted">${wantNum ? "숫자" : "기호"} 카드를 누르세요</span>`}</div>
-    <div class="hval">${e.ok ? (pv ? `= <b>${e.v}</b> <span class="muted small">· 100과 차이 ${Math.abs(e.v - 100)} · 카드 점수 ${sc.cs} (사용 ${sc.used} − 남김 ${sc.left})</span>` : `<span class="muted small">결과 미리보기 꺼짐 · 카드 점수 ${sc.cs} (사용 ${sc.used} − 남김 ${sc.left})</span>`) : `<span class="muted small">${e.msg}</span>`}</div>
+    <div class="hval">${e.ok ? (pv ? `= <b>${e.v}</b> <span class="muted small">· 100과 차이 ${Math.round(Math.abs(e.v - 100) * 1e4) / 1e4} · 카드 점수 ${sc.cs} (사용 ${sc.used} − 남김 ${sc.left})</span>` : `<span class="muted small">결과 미리보기 꺼짐 · 카드 점수 ${sc.cs} (사용 ${sc.used} − 남김 ${sc.left})</span>`) : `<span class="muted small">${e.msg}</span>`}</div>
     ${hLocal.jpick ? `<div class="ymeta">조커를 무엇으로 쓸까요?</div><div class="hhand">${(wantNum ? HN : HO).map(k => `<button class="hcard ${wantNum ? "num" : "op"}" data-hj="${k}"><b>${esc(hLab(k))}</b></button>`).join("")}</div><button class="ghost sm" data-hact="jx">취소</button>`
       : `<div class="ymeta small">다음에 낼 카드: <b>${wantNum ? "숫자" : "기호"}</b></div>${hHandHTML(hand, used, "data-hcard")}`}
     <div class="row" style="flex-wrap:nowrap;justify-content:center"><button class="ghost sm" data-hact="back" ${hLocal.tok.length ? "" : "disabled"}>하나 지우기</button><button class="ghost sm" data-hact="clear" ${hLocal.tok.length ? "" : "disabled"}>처음부터</button></div>
@@ -125,16 +125,16 @@ function huntPlayerBind(code, st) {
 
 // ---------- 모니터 ----------
 function huntScreenHTML(st) {
-  const h = HU(); if (!h) return `<div class="big">보물찾기 100 만들기</div><div class="mid">준비 중</div>`;
+  const h = HU(); if (!h) return `<div class="big">수식 보물찾기</div><div class="mid">준비 중</div>`;
   const timer = st.timerEnd ? `<div class="timer" data-timer></div>` : "";
-  if (h.phase === "done") return `<div class="big">보물찾기 100 · 최종 순위</div>${hRankHTML(null)}`;
+  if (h.phase === "done") return `<div class="big">수식 보물찾기 · 최종 순위</div>${hRankHTML(null)}`;
   if (h.phase === "submit") {
     const R = resp(), n = hCodes().filter(c => R[c]).length;
     return `<div class="big">수식 제출 시간</div>${timer}<div class="mid">${n} / ${hCodes().length} 제출</div>
       <div class="cards subm">${hCodes().map(c => `<div class="cardp ${R[c] ? "on" : ""}"><span class="nm">${esc(hName(c))}</span></div>`).join("")}</div>`;
   }
   const last = h.last, logs = (h.log || []).slice(-8).reverse();
-  return `<div class="big">보물찾기 100 만들기</div>${timer}
+  return `<div class="big">수식 보물찾기</div>${timer}
     ${last ? `<div class="hlast">${(last.items || []).map(x => `<div><span class="hln">${esc(hName(x.code))}</span>${x.cards.map(k => `<span class="hcard big ${hIsNum(k) ? "num" : "op"}"><b>${esc(hLab(k))}</b></span>`).join("")}</div>`).join("")}</div>` : `<div class="mid">추첨권을 찾아 진행자에게 가져오세요</div>`}
     ${logs.length > 1 ? `<div class="hlog">${logs.slice(1).map(x => `<span>${esc(hName(x.code))} ${x.cards.map(hLab).join(" ")}</span>`).join("")}</div>` : ""}
     ${h.showRemain ? hRemainHTML(h) : ""}`;

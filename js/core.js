@@ -34,7 +34,7 @@ function units(st) {
 }
 const tBadge = t => t ? `<span class="tbadge" style="background:${tColor(t)}">${esc(t.name)}</span>` : "";
 const SHAPES = { circle: "동그라미", triangle: "세모", square: "네모", rect: "긴 직사각형", wave: "물결선", star: "별", heart: "하트", none: "없음" };
-const TYPES = { idle: "대기", buzzer: "버저", choice: "선택지", input: "입력", draw: "그림", timing: "시간 맞추기", wordle: "단어 워들", flags: "만국기", yacht: "비밀 요트다이스", duel: "그림 대결", order: "순서 맞추기" , hunt: "보물찾기 100" };
+const TYPES = { idle: "대기", buzzer: "버저", choice: "선택지", input: "입력", draw: "그림", timing: "시간 맞추기", wordle: "단어 워들", flags: "만국기", yacht: "비밀 요트다이스", duel: "그림 대결", order: "순서 맞추기" , hunt: "수식 보물찾기" };
 const fmt = ms => (ms / 1000).toFixed(2);
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
