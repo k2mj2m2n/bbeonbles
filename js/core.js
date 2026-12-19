@@ -34,7 +34,7 @@ function units(st) {
 }
 const tBadge = t => t ? `<span class="tbadge" style="background:${tColor(t)}">${esc(t.name)}</span>` : "";
 const SHAPES = { circle: "동그라미", triangle: "세모", square: "네모", rect: "긴 직사각형", wave: "물결선", star: "별", heart: "하트", none: "없음" };
-const TYPES = { idle: "대기", buzzer: "버저", choice: "선택지", input: "입력", draw: "그림", timing: "시간 맞추기", wordle: "단어 워들", flags: "만국기", yacht: "비밀 요트다이스", duel: "그림 대결", order: "순서 맞추기" };
+const TYPES = { idle: "대기", buzzer: "버저", choice: "선택지", input: "입력", draw: "그림", timing: "시간 맞추기", wordle: "단어 워들", flags: "만국기", yacht: "비밀 요트다이스", duel: "그림 대결", order: "순서 맞추기" , hunt: "보물찾기 100" };
 const fmt = ms => (ms / 1000).toFixed(2);
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -103,7 +103,7 @@ function tick() {
   }
   // 시간 종료: 플레이어는 지금 상태 그대로 자동 제출, 진행자 화면은 잠시 뒤 자동 마감
   if (r === "play" && st.timerEnd) { if (timeUp(st)) autoSubmit(); renderPlayer(); }
-  if (r === "host" && st.timerEnd && !st.locked && st.type !== "yacht" && st.type !== "duel" && st.type !== "idle" && now() >= st.timerEnd + 2000) {
+  if (r === "host" && st.timerEnd && !st.locked && st.type !== "yacht" && st.type !== "duel" && st.type !== "hunt" && st.type !== "idle" && now() >= st.timerEnd + 2000) {
     const k = st.id + ":" + st.timerEnd;
     if (autoLockDone !== k) { autoLockDone = k; runTransaction(ref(db, "game/stage/locked"), cur => cur ? undefined : true).then(x => { if (x.committed) logAct("시간 종료 · 자동 마감"); }).catch(() => {}); }
   }

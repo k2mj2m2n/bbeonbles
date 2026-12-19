@@ -13,7 +13,8 @@ const FILES = [
   "games/flags.js",   // 만국기
   "games/order.js",   // 순서 맞추기
   "games/yacht.js",   // 비밀 요트다이스
-  "games/duel.js",    // 그림 대결
+  "games/duel.js",
+  "games/hunt.js",    // 보물찾기 100 만들기    // 그림 대결
   "join.js",          // 참가 화면
   "player.js",        // 플레이어 화면
   "host.js",          // 진행자 화면

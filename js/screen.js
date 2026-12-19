@@ -45,6 +45,8 @@ function renderScreen() {
     body = `<div class="big" style="margin:auto 0">${esc(S.game.message || "")}</div>`;
   } else if (mode === "stage" && st.type === "yacht") {
     body = yachtScreenHTML(st);
+  } else if (mode === "stage" && st.type === "hunt") {
+    body = huntScreenHTML(st);
   } else if (mode === "stage" && st.type === "duel") {
     body = duelScreenHTML();
   } else if (mode === "stage" && st.type === "flags" && !st.revealed && flagStep(st) >= 0 && flagStep(st) < flagTotal(st)) {

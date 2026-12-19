@@ -329,3 +329,24 @@ html:has(.player:not(.yscroll)),body:has(.player:not(.yscroll)){overflow:hidden;
 .yitems.row button{flex:1;white-space:nowrap}
 .ypp{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}.ypn{font-weight:800}
 .ypc{display:flex;flex-wrap:wrap;gap:6px}.ypc button{padding:6px 10px;white-space:nowrap}
+/* 보물찾기 100 만들기 */
+.hhand{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0}
+.hcard{position:relative;min-width:48px;height:60px;padding:0 10px;border-radius:10px;border:0;display:inline-grid;place-items:center;font-weight:900;font-size:24px;color:#111;background:#f2f2f2;box-shadow:inset 0 -3px 0 #c9c9cf}
+.hcard.op{background:var(--amber)}.hcard.jk{background:#a06bff;color:#fff;font-size:16px}
+.hcard i{position:absolute;right:-6px;top:-8px;font-style:normal;font-size:12px;min-width:20px;height:20px;line-height:20px;border-radius:10px;background:var(--panel2);color:#fff;padding:0 4px}
+.hcard:disabled{opacity:.3}
+.hcard.big{min-width:9vh;height:11vh;font-size:6vh;border-radius:1.4vh;margin:0 .6vh}
+.hsec{font-weight:800;margin-top:8px}
+.hnew{text-align:center;font-weight:800;color:var(--amber);margin:6px 0}
+.hexpr{min-height:48px;font-size:26px;font-weight:900;text-align:center;padding:8px;border-radius:12px;background:var(--panel);word-break:break-all}
+.hj{color:#c4a3ff}
+.hval{text-align:center;margin:6px 0;font-size:18px}
+.hlast{display:flex;flex-direction:column;gap:2vh;align-items:center;margin:3vh 0}
+.hlast>div{display:flex;align-items:center;gap:1vh}.hln{font-size:4.5vh;font-weight:900;margin-right:2vh}
+.hlog{display:flex;flex-wrap:wrap;gap:1vh 2.4vh;justify-content:center;color:var(--sub);font-size:2.4vh}
+.hremain{display:flex;flex-wrap:wrap;gap:1vh;justify-content:center;margin-top:3vh}
+.hremain span{padding:.6vh 1.4vh;border-radius:1vh;background:var(--panel2);font-size:2.4vh}.hremain span.zero{opacity:.35}
+.htab td{vertical-align:middle}.hx{font-weight:700}
+.hrank .hx{font-size:15px}
+.hform{padding:8px;border-radius:10px;background:var(--panel);margin:6px 0}
+.hrank .sub{white-space:normal;overflow:visible}
