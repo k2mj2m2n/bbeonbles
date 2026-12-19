@@ -140,7 +140,7 @@ function huntScreenHTML(st) {
 const hRemainHTML = h => `<div class="hremain">${[...HN, ...HO].map(k => `<span class="${(h.deck[k] || 0) ? "" : "zero"}"><b>${esc(hLab(k))}</b> ${h.deck[k] || 0}</span>`).join("")}</div>`;
 
 // ---------- 진행자 ----------
-let hHost = { sel: new Set(), kind: "num", n: 1 };
+let hHost = { sel: null, kind: "num", n: 1 };  // 뽑을 사람은 한 명만, 뽑고 나면 선택 해제
 function huntHostHTML(st) {
   const h = HU(); if (!h) return `<div class="muted">보물찾기 상태가 없어요. 무대 시작에서 다시 적용하세요.</div>`;
   const R = resp(), codes = hCodes();
@@ -154,12 +154,12 @@ function huntHostHTML(st) {
       <label class="row small" style="margin-left:auto"><input type="checkbox" data-hhost="remain" ${h.showRemain ? "checked" : ""} style="width:auto"> 모니터에 남은 묶음 표시</label>
     </div>
     ${h.phase === "hunt" ? `<div class="hform">
-      <div class="ymeta small" style="text-align:left">뽑을 사람 (여러 명 가능)</div>
-      <div class="row" style="flex-wrap:wrap;gap:6px">${codes.map(c => `<button class="sm ${hHost.sel.has(c) ? "amber" : "ghost"}" data-hsel="${c}">${esc(hName(c))}</button>`).join("")}</div>
+      <div class="ymeta small" style="text-align:left">뽑을 사람 (한 명)</div>
+      <div class="row" style="flex-wrap:wrap;gap:6px">${codes.map(c => `<button class="sm ${hHost.sel === c ? "amber" : "ghost"}" data-hsel="${c}">${esc(hName(c))}</button>`).join("")}</div>
       <div class="row" style="gap:6px;margin-top:6px;flex-wrap:nowrap">
         <button class="sm ${hHost.kind === "num" ? "amber" : "ghost"}" data-hkind="num">숫자 추첨권</button><button class="sm ${hHost.kind === "op" ? "amber" : "ghost"}" data-hkind="op">수식 추첨권</button>
         <input type="number" id="hN" data-hkeep min="1" max="10" value="${hHost.n}" style="width:70px"> 장씩
-        <button class="sm blue" data-hhost="draw" ${hHost.sel.size ? "" : "disabled"}>뽑기</button>
+        <button class="sm blue" data-hhost="draw" ${hHost.sel && S.players[hHost.sel] ? "" : "disabled"}>${hHost.sel && S.players[hHost.sel] ? `${esc(hName(hHost.sel))} 뽑기` : "사람을 먼저 고르세요"}</button>
         <button class="sm ghost" data-hhost="undo" ${h.last ? "" : "disabled"}>마지막 뽑기 취소</button>
       </div></div>` : ""}
     <div class="scroll"><table class="htab"><thead><tr><th>이름</th><th>보유 카드</th><th>조커</th><th>제출</th></tr></thead><tbody>
@@ -171,7 +171,7 @@ function huntHostHTML(st) {
 }
 function huntHostClick(e) {
   const t = e.target;
-  const s = t.closest("[data-hsel]"); if (s) { const c = s.dataset.hsel; hHost.sel.has(c) ? hHost.sel.delete(c) : hHost.sel.add(c); return rerender(); }
+  const s = t.closest("[data-hsel]"); if (s) { const c = s.dataset.hsel; hHost.sel = hHost.sel === c ? null : c; return rerender(); }
   const k = t.closest("[data-hkind]"); if (k) { hHost.kind = k.dataset.hkind; return rerender(); }
   const j = t.closest("[data-hjk]"); if (j && !j.disabled) {
     const c = j.dataset.hjk, d = +j.dataset.d;
@@ -185,7 +185,7 @@ function huntHostClick(e) {
     if (a === "done" && !confirm("결과를 공개할까요? 모니터와 휴대폰에 순위가 떠요")) return;
     update(ref(db, "game/hunt"), { phase: a }); logAct(`보물찾기: ${{ submit: "수식 제출 시작", hunt: "뽑기로 되돌림", done: "결과 공개" }[a]}`); return;
   }
-  if (a === "draw") huntDraw([...hHost.sel], hHost.kind, Math.max(1, Math.min(10, +(document.getElementById("hN")?.value) || 1)));
+  if (a === "draw") { if (!hHost.sel || !S.players[hHost.sel]) return; const who = hHost.sel; hHost.sel = null; hHost.n = Math.max(1, Math.min(10, +(document.getElementById("hN")?.value) || 1)); huntDraw([who], hHost.kind, hHost.n); rerender(); }
   if (a === "undo" && confirm("마지막 뽑기를 취소할까요? 뽑힌 카드는 묶음으로 돌아가요")) huntUndo();
 }
 // 정해진 묶음에서 무작위로 뽑음 (트랜잭션으로 동시에 눌러도 안전)

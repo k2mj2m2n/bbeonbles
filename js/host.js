@@ -212,7 +212,7 @@ function buildHost() {
     if (t === "hunt") {
       const g = id => Math.max(0, Math.round(Number($(id).value) || 0));
       hInit = huntInit({ num: Math.max(1, g("hNum")), ops: { oa: g("hOa"), os: g("hOs"), om: g("hOm"), od: g("hOd") }, showRemain: $("hRemain").checked });
-      hHost.sel = new Set(); st.title = st.title || "보물찾기 100 만들기";
+      hHost.sel = null; st.title = st.title || "보물찾기 100 만들기";
     }
     let dInit = null;
     if (t === "duel") {
