@@ -42,7 +42,8 @@ const yDice = t => [t.a?.v ?? null, t.b?.v ?? null, ...(t.free || [null, null, n
 const yNewTurn = (code, a, offer) => ({ code, a: a || null, offer: offer || null, b: null, free: [0, 0, 0], held: [false, false, false], rolls: 0, extra: 0, oe: null, fl: null, step: offer ? "take" : "card" });
 const yMaxR = (y, t) => (y.settings.rolls || 3) + (t && t.extra ? 1 : 0);
 const YIT = { re: "itRe", oe: "itOe", fl: "itFl" };
-const yItLeft = (y, code, k) => Math.max(0, (y.settings[YIT[k]] ?? 2) - ((((y.items || {})[code] || {})[k]) || 0));
+const YIT_DEF = { re: 2, oe: 2, fl: 1 };
+const yItLeft = (y, code, k) => Math.max(0, (y.settings[YIT[k]] ?? YIT_DEF[k]) - ((((y.items || {})[code] || {})[k]) || 0));
 // 카드 주사위 완전 비공개: 차례가 끝나도 안 보이고, 다음 사람 후보에서도 빠짐
 const ySecret = y => !!y.settings.secretCard;
 // 아이템(홀짝·뒤집기) 고르는 중이면 굴리기·확정을 막음
