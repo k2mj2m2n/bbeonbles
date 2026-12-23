@@ -1,7 +1,7 @@
 "use strict";
 // =================================================================
 // 수식 보물찾기 (메인매치 2)
-// - 숨겨 둔 숫자·수식 추첨권을 가져오면 진행자가 앱에서 뽑아 줌 (정해진 묶음에서 실제로 뽑음)
+// - 숨겨 둔 숫자·기호 추첨권을 가져오면 진행자가 앱에서 뽑아 줌 (정해진 묶음에서 실제로 뽑음)
 // - 조커는 실물 카드: 진행자가 보유 수를 올리고 내림. 아무 숫자(1~10)나 기호로 쓰고, 사용 카드 수에는 안 셈
 // - 시간이 끝나면 각자 보유 카드로 수식을 만들어 제출
 // - 순위: 100과의 차이(작을수록) → 카드 점수 = 사용한 카드 − 남긴 카드(클수록) → 먼저 제출
@@ -160,7 +160,7 @@ function huntHostHTML(st) {
       <div class="ymeta small" style="text-align:left">뽑을 사람 (한 명)</div>
       <div class="row" style="flex-wrap:wrap;gap:6px">${codes.map(c => `<button class="sm ${hHost.sel === c ? "amber" : "ghost"}" data-hsel="${c}">${esc(hName(c))}</button>`).join("")}</div>
       <div class="row" style="gap:6px;margin-top:6px;flex-wrap:nowrap">
-        <button class="sm ${hHost.kind === "num" ? "amber" : "ghost"}" data-hkind="num">숫자 추첨권</button><button class="sm ${hHost.kind === "op" ? "amber" : "ghost"}" data-hkind="op">수식 추첨권</button>
+        <button class="sm ${hHost.kind === "num" ? "amber" : "ghost"}" data-hkind="num">숫자 추첨권</button><button class="sm ${hHost.kind === "op" ? "amber" : "ghost"}" data-hkind="op">기호 추첨권</button>
         <input type="number" id="hN" data-hkeep min="1" max="10" value="${hHost.n}" style="width:70px"> 장씩
         <button class="sm blue" data-hhost="draw" ${hHost.sel && S.players[hHost.sel] ? "" : "disabled"}>${hHost.sel && S.players[hHost.sel] ? `${esc(hName(hHost.sel))} 뽑기` : "사람을 먼저 고르세요"}</button>
         <button class="sm ghost" data-hhost="undo" ${h.last ? "" : "disabled"}>마지막 뽑기 취소</button>
