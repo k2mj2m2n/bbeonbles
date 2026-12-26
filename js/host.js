@@ -94,6 +94,7 @@ function buildHost() {
   </div>
   </div>
   </div>`;
+  setupResizers();
 
   // 탭: 마지막으로 본 탭을 기억
   const setTab = (g, k) => {
@@ -394,4 +395,56 @@ function updateHost() {
     return `<div class="li"><span class="pill">${TYPES[h.type] || h.type}</span><span class="grow"><span class="nm">${esc(h.title || sub || TYPES[h.type])}</span>${h.title && sub ? `<br><span class="muted small">${esc(sub)}</span>` : ""}</span><span class="muted small" style="white-space:nowrap">${h.startedAt ? new Date(h.startedAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) : ""} · ${n}명</span>${cur ? `<span class="pill on">지금</span>` : `<button class="sm" data-load="${h.id}">불러오기</button>`}</div>`;
   }).join("") || `<div class="muted small">무대를 시작하면 여기에 쌓여요</div>`;
   $("log").innerHTML = Object.values(S.log).sort((a, b) => b.at - a.at).slice(0, 40).map(l => `<div>${new Date(l.at).toLocaleTimeString("ko-KR")} · ${esc(l.by)} · ${esc(l.msg)}</div>`).join("");
+}
+
+
+// 패널 너비 조절: 세 칸 사이 경계에 마우스를 올리면 손잡이가 보이고, 끌면 좌우 너비가 바뀜 (두 번 누르면 원래대로)
+let rszObs = null;
+function setupResizers() {
+  const host = document.querySelector(".host"), main = host && host.querySelector(".hmain"), side = host && host.querySelector(".hcol.side");
+  if (!main || !side) return;
+  const LS = { r: "bb.hostSplit", w: "bb.hostSide" };
+  const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
+  const set = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
+  const apply = () => {
+    const r = parseFloat(get(LS.r)), w = parseFloat(get(LS.w));
+    main.style.gridTemplateColumns = r > 0 && r < 1 && innerWidth > 1100 ? `minmax(0,${r}fr) minmax(0,${1 - r}fr)` : "";
+    if (w > 0) { side.style.flex = `0 0 ${w}px`; main.style.flex = "1 1 0"; } else { side.style.flex = ""; main.style.flex = ""; }
+  };
+  const mk = cls => { const d = document.createElement("div"); d.className = "rsz " + cls; host.appendChild(d); return d; };
+  const h1 = mk("r1"), h2 = mk("r2");
+  const place = () => {
+    const hb = host.getBoundingClientRect(), mb = main.getBoundingClientRect(), sb = side.getBoundingClientRect();
+    const first = main.firstElementChild, fb = first && first.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(main).columnGap) || 14;
+    const twoCol = fb && fb.right < mb.right - gap;
+    h1.hidden = !twoCol;
+    if (twoCol) Object.assign(h1.style, { left: fb.right + gap / 2 - hb.left + "px", top: mb.top - hb.top + "px", height: mb.height + "px" });
+    const sameRow = Math.abs(sb.top - mb.top) < 4 && sb.left > mb.right;
+    h2.hidden = !sameRow;
+    if (sameRow) { const t = Math.min(mb.top, sb.top), b = Math.max(mb.bottom, sb.bottom); Object.assign(h2.style, { left: (mb.right + sb.left) / 2 - hb.left + "px", top: t - hb.top + "px", height: b - t + "px" }); }
+  };
+  const drag = (h, onMove) => h.addEventListener("pointerdown", e => {
+    e.preventDefault(); h.setPointerCapture(e.pointerId); h.classList.add("drag"); document.body.classList.add("rszing");
+    const mv = ev => { onMove(ev.clientX); apply(); place(); };
+    const up = () => { h.classList.remove("drag"); document.body.classList.remove("rszing"); h.removeEventListener("pointermove", mv); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up); };
+    h.addEventListener("pointermove", mv); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+  });
+  drag(h1, x => {
+    const mb = main.getBoundingClientRect(), gap = parseFloat(getComputedStyle(main).columnGap) || 14, inner = mb.width - gap;
+    const c1 = Math.max(280, Math.min(inner - 280, x - mb.left - gap / 2));
+    set(LS.r, (c1 / inner).toFixed(4));
+  });
+  drag(h2, x => {
+    const hb = host.getBoundingClientRect(), pad = parseFloat(getComputedStyle(host).paddingRight) || 14, gap = parseFloat(getComputedStyle(host).columnGap) || 14;
+    const w = Math.max(300, Math.min(hb.width * 0.6, hb.right - pad - x - gap / 2));
+    set(LS.w, Math.round(w));
+  });
+  h1.addEventListener("dblclick", () => { set(LS.r, null); apply(); place(); });
+  h2.addEventListener("dblclick", () => { set(LS.w, null); apply(); place(); });
+  apply(); place();
+  if (rszObs) rszObs.disconnect();
+  rszObs = new ResizeObserver(() => place());
+  [host, main, side].forEach(el => rszObs.observe(el));
+  addEventListener("resize", () => { apply(); place(); });
 }
