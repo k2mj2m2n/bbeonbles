@@ -285,6 +285,11 @@ function buildHost() {
       if (tm) { tm.codes.forEach(c => runTransaction(ref(db, `players/${c}/score`), v => (v || 0) + d)); logAct(`${tm.name} 팀원 모두 ${d > 0 ? "+" : ""}${d}`); }
     }
     const ut = e.target.closest("[data-unteam]"); if (ut) { const nm = (S.game.teams || {})[ut.dataset.unteam]?.name; remove(ref(db, `game/teams/${ut.dataset.unteam}`)); logAct(`팀 풀기: ${nm}`); }
+    const so = e.target.closest("[data-psort],[data-ssort]"); if (so) {
+      const S2 = so.dataset.psort ? pSort : sSort, k = so.dataset.psort || so.dataset.ssort;
+      if (S2.k === k) S2.d = -S2.d; else { S2.k = k; S2.d = (k === "score" || k === "online") ? -1 : 1; }
+      updateHost(); return;
+    }
     const aw = e.target.closest("[data-away]"); if (aw) { const c = aw.dataset.away, p = S.players[c]; if (p) { update(ref(db, `players/${c}`), { away: !p.away }); logAct(`${p.name}: ${p.away ? "참여" : "미참여"}로 변경`); } return; }
     const del = e.target.closest("[data-del]"); if (del && del.dataset.confirm === "1") { remove(ref(db, `players/${del.dataset.del}`)); logAct(`플레이어 삭제: ${S.players[del.dataset.del]?.name}`); }
     else if (del) { del.dataset.confirm = "1"; del.textContent = "한 번 더"; setTimeout(() => { del.dataset.confirm = ""; del.textContent = "삭제"; }, 2500); }
@@ -381,14 +386,19 @@ function updateHost() {
   $("hideSubmit").checked = !!S.game.hideSubmit;
   if (document.activeElement?.id !== "msg") $("msg").value = S.game.message || "";
   const focusedSet = document.activeElement?.dataset?.setfor;
-  if (!focusedSet) $("scoreList").innerHTML = ranked().map((p, i) => `<div class="li"><span class="muted" style="width:1.6em">${i + 1}</span><span class="nm grow">${esc(p.name)} ${tBadge(teamOf(p.code))}</span><button class="editsc" data-edit="${p.code}" title="눌러서 점수 직접 입력">${p.score || 0}</button>
-    ${[-5, -1, 1, 3, 5].map(d => `<button class="sm ${d > 0 ? "" : "ghost"}" data-pt="${d}" data-code="${p.code}">${d > 0 ? "+" : ""}${d}</button>`).join("")}
-    </div>`).join("") || `<div class="muted small">플레이어를 먼저 추가하세요</div>`;
+  if (!focusedSet) {
+    const rk = {}; ranked().forEach((p, i) => { rk[p.code] = i + 1; });
+    const rows = pSorted(playersArrWithRank(rk), sSort);
+    $("scoreList").innerHTML = rows.length ? `<table class="ptable"><thead><tr>${sortTh("ssort", sSort, "rank", "순위", "num")}${sortTh("ssort", sSort, "name", "이름")}${sortTh("ssort", sSort, "team", "팀")}${sortTh("ssort", sSort, "score", "점수", "num")}<th class="num">조정</th></tr></thead><tbody>${rows.map(p => `<tr class="${p.away ? "away" : ""}"><td class="num muted">${p.rank}</td><td class="nm">${esc(p.name)}</td><td>${tBadge(teamOf(p.code))}</td><td class="num"><button class="editsc" data-edit="${p.code}" title="눌러서 점수 직접 입력">${p.score || 0}</button></td><td><div class="adj">${[-5, -1, 1, 3, 5].map(d => `<button class="sm ${d > 0 ? "" : "ghost"}" data-pt="${d}" data-code="${p.code}">${d > 0 ? "+" : ""}${d}</button>`).join("")}</div></td></tr>`).join("")}</tbody></table>` : `<div class="muted small">플레이어를 먼저 추가하세요</div>`;
+  }
   const T = teamsArr();
   $("teamList").innerHTML = T.map(x => `<div class="tchip" style="border-color:${tColor(x)}"><b style="color:${tColor(x)}">${esc(x.name)}</b><span class="muted small">${x.codes.map(c => esc(S.players[c].name)).join(", ")}</span><button class="sm ghost" data-unteam="${x.id}">풀기</button></div>`).join("");
   $("teamScore").innerHTML = T.map(x => `<div class="li" style="border-left:4px solid ${tColor(x)}"><span class="nm grow">${esc(x.name)} <span class="muted small" style="font-weight:400">${x.codes.length}명 합계</span></span><b style="color:var(--amber);width:3em;text-align:right">${teamScore(x)}</b>
     ${[-1, 1, 3, 5].map(d => `<button class="sm ${d > 0 ? "" : "ghost"}" data-tpt="${d}" data-team="${x.id}">${d > 0 ? "+" : ""}${d}</button>`).join("")}<span class="muted small">팀원 모두</span></div>`).join("");
-  $("pList").innerHTML = allPlayersArr().map(p => `<div class="li${p.away ? " away" : ""}"><input type="checkbox" data-pick="${p.code}" ${pickSet.has(p.code) ? "checked" : ""} style="width:auto;margin:0"><span class="dot ${p.online ? "on" : ""}"></span><span class="nm grow">${esc(p.name)} ${tBadge(teamOf(p.code))}</span><span class="code">${p.code}</span><button class="sm ${p.away ? "ghost" : "green"} ptog" data-away="${p.code}" title="누르면 ${p.away ? "참여" : "미참여"}로 바뀌어요">${p.away ? "미참여" : "참여"}</button><button class="sm ghost" data-del="${p.code}">삭제</button></div>`).join("");
+  {
+    const rows = pSorted(playersArrWithRank({}, true), pSort);
+    $("pList").innerHTML = rows.length ? `<table class="ptable"><thead><tr><th></th>${sortTh("psort", pSort, "name", "이름")}${sortTh("psort", pSort, "team", "팀")}${sortTh("psort", pSort, "code", "코드", "num")}${sortTh("psort", pSort, "online", "접속")}${sortTh("psort", pSort, "away", "참여")}<th></th></tr></thead><tbody>${rows.map(p => `<tr class="${p.away ? "away" : ""}"><td><input type="checkbox" data-pick="${p.code}" ${pickSet.has(p.code) ? "checked" : ""} style="width:auto;margin:0"></td><td class="nm">${esc(p.name)}</td><td>${tBadge(teamOf(p.code))}</td><td class="num code">${p.code}</td><td><span class="dot ${p.online ? "on" : ""}" title="${p.online ? "접속 중" : "접속 안 함"}"></span></td><td><button class="sm ${p.away ? "ghost" : "green"} ptog" data-away="${p.code}" title="누르면 ${p.away ? "참여" : "미참여"}로 바뀌어요">${p.away ? "미참여" : "참여"}</button></td><td><button class="sm ghost" data-del="${p.code}">삭제</button></td></tr>`).join("")}</tbody></table>` : "";
+  }
   const H = Object.values(S.game.history || {}).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
   $("hist").innerHTML = H.map(h => {
     const n = Object.keys(S.responses[h.id] || {}).length, cur = h.id === st.id;
@@ -449,3 +459,13 @@ function setupResizers() {
   [host, main, side].forEach(el => rszObs.observe(el));
   addEventListener("resize", () => { apply(); place(); });
 }
+
+
+// 플레이어 표 정렬: 헤더를 누르면 그 기준으로, 같은 헤더를 다시 누르면 순서를 뒤집음
+const pSort = { k: "name", d: 1 }, sSort = { k: "rank", d: 1 };
+const playersArrWithRank = (rk) => allPlayersArr().map(p => ({ ...p, rank: rk[p.code] || 0, team: teamOf(p.code)?.name || "" }));
+function pSorted(rows, so) {
+  const v = p => so.k === "name" ? (p.name || "") : so.k === "team" ? p.team : so.k === "code" ? +p.code : so.k === "online" ? (p.online ? 1 : 0) : so.k === "away" ? (p.away ? 1 : 0) : so.k === "score" ? (p.score || 0) : p.rank;
+  return rows.sort((a, b) => { const x = v(a), y = v(b); const c = typeof x === "string" ? x.localeCompare(y, "ko") : x - y; return so.d * c || (a.name || "").localeCompare(b.name || "", "ko"); });
+}
+const sortTh = (attr, so, k, label, cls = "") => `<th class="sortable ${cls} ${so.k === k ? "on" : ""}" data-${attr}="${k}">${label}<span class="arr">${so.k === k ? (so.d > 0 ? "▲" : "▼") : ""}</span></th>`;
