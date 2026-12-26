@@ -13,6 +13,12 @@ function renderPlayer() {
     const r = ref(db, `players/${code}/online`);
     set(r, true); onDisconnect(r).set(false);
   }
+  if (me.away) {
+    if (lastRenderKey === "away" + me.name) return;
+    lastRenderKey = "away" + me.name;
+    $app.innerHTML = `<div style="min-height:80dvh;display:grid;place-items:center;text-align:center;padding:24px"><div><div class="brand" style="font-size:22px;margin-bottom:18px"><b>뻔</b>블스 플랜</div><div style="font-size:22px;font-weight:800;margin-bottom:8px">${esc(me.name)}</div><div class="muted">지금은 미참여 상태예요.<br>진행자가 참여로 바꾸면 다시 게임 화면이 열려요.</div></div></div>`;
+    return;
+  }
   const st = stage();
   const myKey = unitKey(st, code), myTeam = teamOf(code);
   const mine = resp()[myKey];

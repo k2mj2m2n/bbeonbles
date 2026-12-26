@@ -285,6 +285,7 @@ function buildHost() {
       if (tm) { tm.codes.forEach(c => runTransaction(ref(db, `players/${c}/score`), v => (v || 0) + d)); logAct(`${tm.name} 팀원 모두 ${d > 0 ? "+" : ""}${d}`); }
     }
     const ut = e.target.closest("[data-unteam]"); if (ut) { const nm = (S.game.teams || {})[ut.dataset.unteam]?.name; remove(ref(db, `game/teams/${ut.dataset.unteam}`)); logAct(`팀 풀기: ${nm}`); }
+    const aw = e.target.closest("[data-away]"); if (aw) { const c = aw.dataset.away, p = S.players[c]; if (p) { update(ref(db, `players/${c}`), { away: !p.away }); logAct(`${p.name}: ${p.away ? "참여" : "미참여"}로 변경`); } return; }
     const del = e.target.closest("[data-del]"); if (del && del.dataset.confirm === "1") { remove(ref(db, `players/${del.dataset.del}`)); logAct(`플레이어 삭제: ${S.players[del.dataset.del]?.name}`); }
     else if (del) { del.dataset.confirm = "1"; del.textContent = "한 번 더"; setTimeout(() => { del.dataset.confirm = ""; del.textContent = "삭제"; }, 2500); }
     const dh = e.target.closest("[data-dhost]"); if (dh && !dh.disabled) {
@@ -387,7 +388,7 @@ function updateHost() {
   $("teamList").innerHTML = T.map(x => `<div class="tchip" style="border-color:${tColor(x)}"><b style="color:${tColor(x)}">${esc(x.name)}</b><span class="muted small">${x.codes.map(c => esc(S.players[c].name)).join(", ")}</span><button class="sm ghost" data-unteam="${x.id}">풀기</button></div>`).join("");
   $("teamScore").innerHTML = T.map(x => `<div class="li" style="border-left:4px solid ${tColor(x)}"><span class="nm grow">${esc(x.name)} <span class="muted small" style="font-weight:400">${x.codes.length}명 합계</span></span><b style="color:var(--amber);width:3em;text-align:right">${teamScore(x)}</b>
     ${[-1, 1, 3, 5].map(d => `<button class="sm ${d > 0 ? "" : "ghost"}" data-tpt="${d}" data-team="${x.id}">${d > 0 ? "+" : ""}${d}</button>`).join("")}<span class="muted small">팀원 모두</span></div>`).join("");
-  $("pList").innerHTML = P.map(p => `<div class="li"><input type="checkbox" data-pick="${p.code}" ${pickSet.has(p.code) ? "checked" : ""} style="width:auto;margin:0"><span class="dot ${p.online ? "on" : ""}"></span><span class="nm grow">${esc(p.name)} ${tBadge(teamOf(p.code))}</span><span class="code">${p.code}</span><button class="sm ghost" data-del="${p.code}">삭제</button></div>`).join("");
+  $("pList").innerHTML = allPlayersArr().map(p => `<div class="li${p.away ? " away" : ""}"><input type="checkbox" data-pick="${p.code}" ${pickSet.has(p.code) ? "checked" : ""} style="width:auto;margin:0"><span class="dot ${p.online ? "on" : ""}"></span><span class="nm grow">${esc(p.name)} ${tBadge(teamOf(p.code))}</span><span class="code">${p.code}</span><button class="sm ${p.away ? "ghost" : "green"} ptog" data-away="${p.code}" title="누르면 ${p.away ? "참여" : "미참여"}로 바뀌어요">${p.away ? "미참여" : "참여"}</button><button class="sm ghost" data-del="${p.code}">삭제</button></div>`).join("");
   const H = Object.values(S.game.history || {}).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
   $("hist").innerHTML = H.map(h => {
     const n = Object.keys(S.responses[h.id] || {}).length, cur = h.id === st.id;

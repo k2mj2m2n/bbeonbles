@@ -12,8 +12,10 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const now = () => Date.now() + S.offset;
 const stage = () => S.game.stage || { type: "idle", id: "none" };
 const resp = () => (S.responses[stage().id] || {});
-const playersArr = () => Object.entries(S.players).map(([code, p]) => ({ code, ...p })).sort((a, b) => (a.name || "").localeCompare(b.name || "", "ko"));
-const ranked = () => playersArr().sort((a, b) => (b.score || 0) - (a.score || 0));
+const allPlayersArr = () => Object.entries(S.players).map(([code, p]) => ({ code, ...p })).sort((a, b) => (a.name || "").localeCompare(b.name || "", "ko"));
+// 게임에 참여하는 플레이어만 (진행자가 미참여로 둔 사람은 제외)
+const playersArr = () => allPlayersArr().filter(p => !p.away);
+const ranked = () => allPlayersArr().sort((a, b) => (b.score || 0) - (a.score || 0));
 
 // ---------- 팀 (game/teams/{id} = { name, color, members: { code: true } }) ----------
 // 팀은 언제든 묶었다 풀 수 있고, 무대마다 teamMode를 켜면 제출 단위가 팀이 됨
