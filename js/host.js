@@ -143,10 +143,10 @@ function buildHost() {
     $("sExtra").innerHTML = t === "choice" ? `<div class="field"><label>선택지 (비워둔 칸은 빠져요, 2~4개)</label>${["상위 50%다", "하위 50%다", "", ""].map((v, i) => `<div class="row" style="margin-top:4px;flex-wrap:nowrap"><span class="k${i}" style="display:inline-grid;place-items:center;width:32px;height:32px;border-radius:8px;color:#fff;font-weight:900;flex:none">${"ABCD"[i]}</span><input class="grow sOpt" value="${v}" placeholder="선택지 ${"ABCD"[i]}"></div>`).join("")}</div>`
       : t === "timing" ? `<div class="grid2"><div class="field"><label>목표 시간(초)</label><input id="sTarget" type="number" value="10" min="1" step="0.5"></div><div class="field"><label>숫자 보여주는 시간(초, 0=처음부터 가림)</label><input id="sShow" type="number" value="3" min="0" step="0.5"></div></div>`
       : t === "draw" ? `<div class="grid2"><div class="field"><label>도형</label><select id="sShape">${Object.entries(SHAPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div><div class="field"><label>카테고리</label><input id="sCat" placeholder="예: 음식"></div></div>`
-      : t === "hunt" ? `<div class="grid2"><div class="field"><label>숫자 묶음 (1~10 각 몇 장)</label><input id="hNum" type="number" value="6" min="1" max="20"></div><div class="field"><label>기호 묶음 (+ / − / × / ÷)</label><div class="row" style="flex-wrap:nowrap"><input id="hOa" type="number" value="8" min="0"><input id="hOs" type="number" value="6" min="0"><input id="hOm" type="number" value="12" min="0"><input id="hOd" type="number" value="4" min="0"></div></div></div>
+      : t === "hunt" ? `<div class="grid2"><div class="field"><label>숫자 묶음 (1~10 각 몇 장)</label><input id="hNum" type="number" value="15" min="1" max="20"></div><div class="field"><label>기호 묶음 (+ / − / × / ÷)</label><div class="row" style="flex-wrap:nowrap"><input id="hOa" type="number" value="15" min="0"><input id="hOs" type="number" value="15" min="0"><input id="hOm" type="number" value="15" min="0"><input id="hOd" type="number" value="15" min="0"></div></div></div>
         <label class="row small"><input type="checkbox" id="hRemain" style="width:auto"> 모니터에 남은 묶음 표시 (진행 중에도 바꿀 수 있어요)</label>
         <label class="row small"><input type="checkbox" id="hPreview" checked style="width:auto"> 휴대폰에서 수식 결과 미리보기 (진행 중에도 바꿀 수 있어요)</label>
-        <div class="small muted">추첨권 수만큼 묶음을 맞추세요 (기본: 숫자권 60 · 기호권 30). 제한 시간을 넣으면 모니터와 휴대폰에 타이머가 떠요</div>`
+        <div class="small muted">추첨권 수만큼 묶음을 맞추세요 (기본: 숫자 150장 · 기호 60장, 각 카드 15장). 제한 시간을 넣으면 모니터와 휴대폰에 타이머가 떠요</div>`
       : t === "yacht" ? `<div class="field"><label>참가자 순서 (누른 순서대로 1번부터 · 다시 누르면 빠져요)</label><div class="row" id="yOrder"></div></div>
         <div class="grid2" style="margin-top:6px"><div class="field"><label>라운드 수 (족보 12개)</label><input id="yRounds" type="number" value="12" min="1" max="12"></div><div class="field"><label>중간 순위 공개 (이 라운드 끝난 뒤 · 0=안 함)</label><input id="yMid" type="number" value="6" min="0" max="12"></div>
         <div class="field"><label>기본 굴림 횟수</label><input id="yRolls" type="number" value="2" min="1" max="3"></div><div class="field"><label>아이템 장수 (1회 더 굴리기 / 홀짝 주사위 / 주사위 뒤집기)</label><div class="row" style="flex-wrap:nowrap"><input id="yItRe" type="number" value="2" min="0" max="5"><input id="yItOe" type="number" value="2" min="0" max="5"><input id="yItFl" type="number" value="1" min="0" max="5"></div></div><div class="field"><label>낸 카드 공개 시점</label><select id="yReveal"><option value="end">차례가 끝난 뒤</option><option value="now">내자마자</option></select></div>
@@ -297,7 +297,7 @@ function buildHost() {
       const a = dh.dataset.dhost;
       if (a !== "redo" || confirm("이번 대결을 처음부터 다시 할까요? 그린 그림과 투표는 무효가 돼요")) duelHostAction(a, dh.dataset.arg);
     }
-    if (stage().type === "hunt" && e.target.closest("[data-hsel],[data-hkind],[data-hjk],[data-hhost]")) { huntHostClick(e); return; }
+    if (stage().type === "hunt" && e.target.closest("[data-hsel],[data-hkind],[data-hjk],[data-hhost],[data-hsort]")) { huntHostClick(e); return; }
     const yh = e.target.closest("[data-yhost]"); if (yh) {
       const msg = { redo: "지금 차례를 처음(카드 내기)부터 다시 할까요? 낸 카드는 돌려줘요.", predict: "남은 라운드를 건너뛰고 족보 맞히기 단계로 갈까요?", done: "", phys: "", papply: "" }[yh.dataset.yhost];
       if (!msg || confirm(msg)) yachtHostAction(yh.dataset.yhost);

@@ -364,3 +364,7 @@ html:has(.player:not(.yscroll)),body:has(.player:not(.yscroll)){overflow:hidden;
 .hrank .hx{font-size:15px}
 .hform{padding:8px;border-radius:10px;background:var(--panel);margin:6px 0}
 .hrank .sub{white-space:normal;overflow:visible}
+.htab2 tr.pick{cursor:pointer}.htab2 tr.pick:hover td{background:rgba(255,255,255,.03)}.htab2 tr.sel td{background:rgba(245,166,35,.12)}
+.htab2 .radio{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid var(--sub);vertical-align:middle}.htab2 .radio.on{border-color:var(--amber);background:radial-gradient(var(--amber) 45%,transparent 50%)}
+.htab2 td.hx{white-space:normal;min-width:8em;font-size:13px}.htab2 .jk{white-space:nowrap}.htab2 td:last-child{white-space:normal}
+.hform button{white-space:nowrap}

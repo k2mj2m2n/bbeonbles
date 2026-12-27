@@ -157,24 +157,34 @@ function huntHostHTML(st) {
       <label class="row small"><input type="checkbox" data-hhost="preview" ${h.preview !== false ? "checked" : ""} style="width:auto"> 휴대폰 수식 결과 미리보기</label>
     </div>
     ${h.phase === "hunt" ? `<div class="hform">
-      <div class="ymeta small" style="text-align:left">뽑을 사람 (한 명)</div>
-      <div class="row" style="flex-wrap:wrap;gap:6px">${codes.map(c => `<button class="sm ${hHost.sel === c ? "amber" : "ghost"}" data-hsel="${c}">${esc(hName(c))}</button>`).join("")}</div>
-      <div class="row" style="gap:6px;margin-top:6px;flex-wrap:nowrap">
+      <div class="row" style="gap:6px;flex-wrap:wrap">
         <button class="sm ${hHost.kind === "num" ? "amber" : "ghost"}" data-hkind="num">숫자 추첨권</button><button class="sm ${hHost.kind === "op" ? "amber" : "ghost"}" data-hkind="op">기호 추첨권</button>
         <input type="number" id="hN" data-hkeep min="1" max="10" value="${hHost.n}" style="width:70px"> 장씩
-        <button class="sm blue" data-hhost="draw" ${hHost.sel && S.players[hHost.sel] ? "" : "disabled"}>${hHost.sel && S.players[hHost.sel] ? `${esc(hName(hHost.sel))} 뽑기` : "사람을 먼저 고르세요"}</button>
+        <button class="sm blue" data-hhost="draw" ${hHost.sel && S.players[hHost.sel] ? "" : "disabled"}>${hHost.sel && S.players[hHost.sel] ? `${esc(hName(hHost.sel))} 뽑기` : "아래 표에서 사람을 고르세요"}</button>
         <button class="sm ghost" data-hhost="undo" ${h.last ? "" : "disabled"}>마지막 뽑기 취소</button>
       </div></div>` : ""}
-    <div class="scroll"><table class="htab"><thead><tr><th>이름</th><th>보유 카드</th><th>조커</th><th>제출</th></tr></thead><tbody>
-    ${hRanking().map(({ code: c, r }) => { const hand = hHand(h, c);
-      return `<tr><td>${esc(hName(c))}</td><td class="hx">${[...HN, ...HO].filter(k => hand[k]).map(k => `${esc(hLab(k))}${hand[k] > 1 ? "×" + hand[k] : ""}`).join(" ") || "-"} <span class="muted">(${hCount(hand, false)}장)</span></td>
-        <td style="white-space:nowrap"><button class="sm ghost" data-hjk="${c}" data-d="-1" ${hand.J ? "" : "disabled"}>−</button> ${hand.J || 0} <button class="sm ghost" data-hjk="${c}" data-d="1">+</button></td>
-        <td>${r ? `${hExprStr(r.tok || [])} = <b>${r.v}</b><br><span class="muted small">차이 ${r.d} · 카드 점수 ${r.used - r.left} (사용 ${r.used} − 남김 ${r.left})</span>` : "-"}</td></tr>`; }).join("")}
+    ${huntTable(h)}`;
+}
+// 진행자 표: 행을 누르면 뽑을 사람으로 선택, 헤더를 누르면 정렬
+const hSort = { k: "rank", d: 1 };
+function huntTable(h) {
+  const rows = hRanking().map(({ code: c, r }, i) => { const hand = hHand(h, c);
+    return { c, r, hand, rank: i + 1, name: hName(c), num: HN.reduce((s, k) => s + (hand[k] || 0), 0), op: HO.reduce((s, k) => s + (hand[k] || 0), 0), J: hand.J || 0 }; });
+  const v = x => ({ rank: x.rank, name: x.name, num: x.num, op: x.op, all: x.num + x.op, J: x.J, d: x.r ? x.r.d : Infinity })[hSort.k];
+  rows.sort((a, b) => { const p = v(a), q = v(b); const c = typeof p === "string" ? p.localeCompare(q, "ko") : (p === q ? 0 : p > q ? 1 : -1); return hSort.d * c || a.rank - b.rank; });
+  const th = (k, l, cls = "") => `<th class="sortable ${cls} ${hSort.k === k ? "on" : ""}" data-hsort="${k}">${l}<span class="arr">${hSort.k === k ? (hSort.d > 0 ? "▲" : "▼") : ""}</span></th>`;
+  const pick = h.phase === "hunt";
+  return `<div class="scroll"><table class="ptable htab2"><thead><tr>${pick ? "<th></th>" : ""}${th("rank", "순위", "num")}${th("name", "이름")}${th("num", "숫자", "num")}${th("op", "기호", "num")}${th("all", "합계", "num")}<th>보유 카드</th>${th("J", "조커", "num")}${th("d", "제출")}</tr></thead><tbody>
+    ${rows.map(x => `<tr class="${pick ? "pick" : ""} ${pick && hHost.sel === x.c ? "sel" : ""}" ${pick ? `data-hsel="${x.c}"` : ""}>${pick ? `<td><span class="radio ${hHost.sel === x.c ? "on" : ""}"></span></td>` : ""}<td class="num muted">${x.r ? x.rank : "-"}</td><td class="nm">${esc(x.name)}</td><td class="num">${x.num}</td><td class="num">${x.op}</td><td class="num"><b>${x.num + x.op}</b></td>
+      <td class="hx">${[...HN, ...HO].filter(k => x.hand[k]).map(k => `${esc(hLab(k))}${x.hand[k] > 1 ? "×" + x.hand[k] : ""}`).join(" ") || "-"}</td>
+      <td class="num"><span class="jk"><button class="sm ghost" data-hjk="${x.c}" data-d="-1" ${x.J ? "" : "disabled"}>−</button> ${x.J} <button class="sm ghost" data-hjk="${x.c}" data-d="1">+</button></span></td>
+      <td>${x.r ? `${hExprStr(x.r.tok || [])} = <b>${x.r.v}</b><br><span class="muted small">차이 ${x.r.d} · 카드 점수 ${x.r.used - x.r.left} (사용 ${x.r.used} − 남김 ${x.r.left})</span>` : "-"}</td></tr>`).join("")}
     </tbody></table></div>`;
 }
 function huntHostClick(e) {
   const t = e.target;
-  const s = t.closest("[data-hsel]"); if (s) { const c = s.dataset.hsel; hHost.sel = hHost.sel === c ? null : c; return rerender(); }
+  const so = t.closest("[data-hsort]"); if (so) { const k = so.dataset.hsort; if (hSort.k === k) hSort.d = -hSort.d; else { hSort.k = k; hSort.d = ["num", "op", "all", "J"].includes(k) ? -1 : 1; } return rerender(); }
+  if (t.closest("[data-hjk]") === null) { const s = t.closest("[data-hsel]"); if (s) { const c = s.dataset.hsel; hHost.sel = hHost.sel === c ? null : c; return rerender(); } }
   const k = t.closest("[data-hkind]"); if (k) { hHost.kind = k.dataset.hkind; return rerender(); }
   const j = t.closest("[data-hjk]"); if (j && !j.disabled) {
     const c = j.dataset.hjk, d = +j.dataset.d;
