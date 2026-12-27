@@ -368,3 +368,10 @@ html:has(.player:not(.yscroll)),body:has(.player:not(.yscroll)){overflow:hidden;
 .htab2 .radio{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid var(--sub);vertical-align:middle}.htab2 .radio.on{border-color:var(--amber);background:radial-gradient(var(--amber) 45%,transparent 50%)}
 .htab2 td.hx{white-space:normal;min-width:8em;font-size:13px}.htab2 .jk{white-space:nowrap}.htab2 td:last-child{white-space:normal}
 .hform button{white-space:nowrap}
+
+.clockctl{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.clockctl .cknow{font-size:22px;font-weight:900;font-variant-numeric:tabular-nums;min-width:4.2em}
+.clockctl .cknow.low{color:var(--red)}.clockctl .cknow.over{color:var(--red)}
+.screen .clock{font-size:min(34vh,22vw);font-weight:900;text-align:center;font-variant-numeric:tabular-nums;line-height:1;margin:auto 0;letter-spacing:-.02em}
+.screen .clock.low{color:var(--amber)}.screen .clock.over{color:var(--red)}
+.screen .clockmsg{color:var(--red);font-weight:900;margin-bottom:6vh}

@@ -39,6 +39,9 @@ function renderScreen() {
     body = `<div class="big">${esc(st.title || "버저")}</div>
       ${st.timerEnd && !firstBuzz && ph === "go" ? `<div class="timer" data-timer></div>` : ""}
       ${firstBuzz ? `<div class="buzzwin ${popNow ? "pop" : ""}">${esc(nm)}</div><div class="mid">가장 먼저 눌렀어요</div>` : ph === "ready" ? `<div class="mid" style="margin-top:8vh">곧 시작해요</div>` : ph === "count" ? `<div class="countdown" data-count></div>` : `<div class="mid" style="margin-top:8vh">누가 먼저 누를까요?</div>`}`;
+  } else if (mode === "timer") {
+    const c = S.game.clock || {};
+    body = `${c.label ? `<div class="big">${esc(c.label)}</div>` : ""}<div class="clock" data-clock></div><div class="mid clockmsg" data-clockmsg hidden>시간 종료</div>`;
   } else if (mode === "score") {
     body = `<div class="big">점수판</div>${scoreBoardHTML()}`;
   } else if (mode === "message") {
