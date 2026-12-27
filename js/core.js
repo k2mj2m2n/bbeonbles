@@ -88,16 +88,16 @@ function rerender() {
 
 // ---------- timer ----------
 const timeUp = st => !!st.timerEnd && now() >= st.timerEnd;
-// 모니터 타이머 모드 (game/clock: run이면 end까지 남은 시간, 멈춤이면 left 그대로)
-function clockLeft() { const c = S.game.clock; if (!c) return null; return c.run ? Math.max(0, (c.end || 0) - now()) : Math.max(0, c.left || 0); }
+// 모니터 타이머 모드: 지금 진행 중인 게임의 제한 시간을 크게 보여 줌
+function clockLeft() { const st = stage(); if (!st.timerEnd || !st.started) return null; return Math.max(0, st.timerEnd - now()); }
 function clockFmt(ms) { const t = Math.ceil(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0"); }
 let clockRang = null;
 function timerLeft() { const st = stage(); if (!st.timerEnd) return null; return Math.max(0, Math.ceil((st.timerEnd - now()) / 1000)); }
 function tick() {
-  { const L = clockLeft(), c = S.game.clock;
-    document.querySelectorAll("[data-clock]").forEach(el => { el.textContent = L == null ? "-:--" : clockFmt(L); el.classList.toggle("low", L != null && L > 0 && L <= 10000); el.classList.toggle("over", L === 0 && !!c); });
-    document.querySelectorAll("[data-clockmsg]").forEach(el => { el.hidden = !(L === 0 && c); });
-    if (c && c.run && L === 0 && clockRang !== c.end) { clockRang = c.end; if (route() === "screen" && typeof playBuzz === "function") playBuzz(); }
+  if (route() === "screen" && S.game.screen === "timer") { const L = clockLeft(), te = stage().timerEnd;
+    document.querySelectorAll("[data-clock]").forEach(el => { el.textContent = L == null ? "-:--" : clockFmt(L); el.classList.toggle("low", L != null && L > 0 && L <= 10000); el.classList.toggle("over", L === 0); el.classList.toggle("none", L == null); });
+    document.querySelectorAll("[data-clockmsg]").forEach(el => { el.textContent = L == null ? "제한 시간이 없는 게임이에요" : "시간 종료"; el.hidden = !(L === 0 || L == null); el.classList.toggle("end", L === 0); });
+    if (L === 0 && clockRang !== te && now() - te < 3000) { clockRang = te; if (typeof playBuzz === "function") playBuzz(); }
   }
   document.querySelectorAll("[data-timer]").forEach(el => {
     const t = timerLeft();

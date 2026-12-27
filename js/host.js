@@ -61,11 +61,6 @@ function buildHost() {
   <div class="card">
     <h3>모니터 화면 제어</h3>
     <div class="seg"><button data-scr="message">메시지</button><button data-scr="stage">현재 게임</button><button data-scr="score">점수판</button><button data-scr="lobby">접속 현황</button><button data-scr="timer">타이머</button></div>
-    <div class="clockctl">
-      <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><input id="ckM" type="number" min="0" max="180" value="5" style="width:64px"> 분 <input id="ckS" type="number" min="0" max="59" value="0" style="width:64px"> 초 <input class="grow" id="ckLabel" placeholder="타이머 위 문구 (선택)" style="min-width:8em"></div>
-      <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center"><span class="cknow" data-clock>-:--</span>
-        <button class="sm blue" data-ck="start">설정 후 시작</button><button class="sm" data-ck="toggle" id="ckToggle">일시정지</button><button class="sm ghost" data-ck="add" data-ms="60000">+1분</button><button class="sm ghost" data-ck="add" data-ms="-60000">−1분</button><button class="sm ghost" data-ck="reset">초기화</button></div>
-    </div>
     <div class="row" style="margin-top:10px;flex-wrap:nowrap"><input class="grow" id="msg" placeholder="모니터/대기 화면에 띄울 문구"><button class="sm" id="msgBtn">문구 적용</button></div>
     <label class="row small muted" style="margin-top:8px"><input type="checkbox" id="hideScores" style="width:auto"> 플레이어 화면에서 점수 숨기기</label>
     <label class="row small muted"><input type="checkbox" id="hideSubmit" style="width:auto"> 모니터에서 제출 현황(인원 수·제출자) 숨기기</label>
@@ -230,12 +225,12 @@ function buildHost() {
     }
     if (SPLIT.includes(t)) { st.started = false; if (sec) st.timerSec = sec; }
     else if (sec && t !== "duel") st.timerEnd = now() + sec * 1000;
-    update(ref(db, "game"), { stage: st, screen: "stage", [`history/${st.id}`]: st, ...(yInit ? { yacht: yInit } : {}), ...(dInit ? { duel: dInit } : {}), ...(hInit ? { hunt: hInit } : {}) });
+    update(ref(db, "game"), { stage: st, screen: S.game.screen === "timer" ? "timer" : "stage", [`history/${st.id}`]: st, ...(yInit ? { yacht: yInit } : {}), ...(dInit ? { duel: dInit } : {}), ...(hInit ? { hunt: hInit } : {}) });
     logAct(`${TYPES[t]} 적용${st.title ? ": " + st.title : ""}`);
   };
   document.querySelectorAll(".goBtn").forEach(b => b.onclick = () => {
     const st = stage(); if (!SPLIT.includes(st.type) || st.started) return;
-    const at = now() + LEAD, u = { "stage/started": true, "stage/startAt": at, screen: "stage" };
+    const at = now() + LEAD, u = { "stage/started": true, "stage/startAt": at, screen: S.game.screen === "timer" ? "timer" : "stage" };
     if (st.timerSec) u["stage/timerEnd"] = at + st.timerSec * 1000 + (st.type === "flags" ? flagTotal(st) * (st.per || 3) * 1000 : 0); // 만국기는 외우는 시간이 끝난 뒤부터 타이머
     update(ref(db, "game"), u);
     logAct(`시작: ${TYPES[st.type]}${st.title ? " " + st.title : ""}`);
@@ -245,7 +240,6 @@ function buildHost() {
   $("revealBtn").onclick = () => { update(ref(db, "game"), { "stage/revealed": !stage().revealed, "stage/locked": true, screen: "stage" }); logAct(stage().revealed ? "공개 취소" : "결과 공개"); };
   $("clearResp").onclick = () => { remove(ref(db, `responses/${stage().id}`)); logAct("제출 초기화"); };
   $("idleBtn").onclick = () => { set(ref(db, "game/stage"), { type: "idle", id: "idle" + Date.now().toString(36) }); logAct("대기 화면"); };
-  document.querySelectorAll("[data-ck]").forEach(b => b.onclick = () => clockAction(b.dataset.ck, +b.dataset.ms || 0));
   document.querySelectorAll("[data-scr]").forEach(b => b.onclick = () => { set(ref(db, "game/screen"), b.dataset.scr); logAct(`모니터: ${b.textContent}`); });
   $("msgBtn").onclick = () => { set(ref(db, "game/message"), $("msg").value.trim()); logAct("문구 변경"); };
   $("hideScores").onchange = e => set(ref(db, "game/hideScores"), e.target.checked);
@@ -387,7 +381,6 @@ function updateHost() {
   const ae = document.activeElement;
   if (!(st.type === "yacht" && ae && ae.dataset && ae.dataset.yfree != null) && !(st.type === "duel" && ae && ae.id === "dPrompt") && !(st.type === "hunt" && ae && ae.dataset && ae.dataset.hkeep != null)) $("results").innerHTML = st.type === "idle" ? "" : st.type === "hunt" ? huntHostHTML(st) : st.type === "yacht" ? yachtHostHTML(st) : st.type === "duel" ? duelHostHTML() : resultsHTML(false);
   $("scrNow").textContent = `지금 모니터: ${{ stage: "현재 게임", score: "점수판", message: "메시지", lobby: "접속 현황", timer: "타이머" }[S.game.screen] || "접속 현황"}`;
-  { const c = S.game.clock, tg = $("ckToggle"); if (tg) { tg.disabled = !c || clockLeft() === 0 && c.run; tg.textContent = c && !c.run ? "재개" : "일시정지"; } }
   document.querySelectorAll(".seg [data-scr]").forEach(b => b.classList.toggle("on", b.dataset.scr === (S.game.screen || "lobby")));
   $("hideScores").checked = !!S.game.hideScores;
   $("hideSubmit").checked = !!S.game.hideSubmit;
@@ -477,25 +470,3 @@ function pSorted(rows, so) {
 }
 const sortTh = (attr, so, k, label, cls = "") => `<th class="sortable ${cls} ${so.k === k ? "on" : ""}" data-${attr}="${k}">${label}<span class="arr">${so.k === k ? (so.d > 0 ? "▲" : "▼") : ""}</span></th>`;
 
-
-// 모니터 타이머 모드 조작
-function clockAction(a, ms) {
-  const c = S.game.clock, L = clockLeft();
-  if (a === "start") {
-    const total = (Math.max(0, +document.getElementById("ckM").value || 0) * 60 + Math.max(0, Math.min(59, +document.getElementById("ckS").value || 0))) * 1000;
-    if (!total) return;
-    const label = document.getElementById("ckLabel").value.trim();
-    update(ref(db, "game"), { clock: { run: true, end: now() + total, left: total, total, label }, screen: "timer" });
-    logAct(`타이머 시작: ${clockFmt(total)}${label ? " · " + label : ""}`); return;
-  }
-  if (!c) return;
-  if (a === "toggle") {
-    if (c.run) { update(ref(db, "game/clock"), { run: false, left: L }); logAct(`타이머 일시정지 (${clockFmt(L)} 남음)`); }
-    else if (L > 0) { update(ref(db, "game/clock"), { run: true, end: now() + L }); logAct("타이머 재개"); }
-  } else if (a === "add") {
-    const nl = Math.max(0, L + ms);
-    update(ref(db, "game/clock"), c.run ? { end: now() + nl } : { left: nl });
-  } else if (a === "reset") {
-    update(ref(db, "game/clock"), { run: false, left: c.total || 0 }); logAct("타이머 초기화");
-  }
-}
