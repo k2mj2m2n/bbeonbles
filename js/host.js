@@ -36,7 +36,7 @@ function buildHost() {
     <h3>게임 시작</h3>
     <div class="grid2">
       <div class="field"><label>종류</label><select id="sType">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
-      <div class="field"><label>타이머(초, 0=없음)</label><input id="sTimer" type="number" value="0" min="0"></div>
+      <div class="field"><label>타이머 (분 · 초, 0=없음)</label><div class="row" style="flex-wrap:nowrap;gap:6px;align-items:center"><input id="sTimerM" type="number" value="0" min="0" style="min-width:0"> 분 <input id="sTimerS" type="number" value="0" min="0" max="59" style="min-width:0"> 초</div></div>
     </div>
     <div class="field" style="margin-top:8px"><label>문제 / 안내 문구</label><input id="sTitle" placeholder="예: 마지막 미니게임 전 나의 순위는?"></div>
     <div id="sExtra" style="margin-top:8px"></div>
@@ -49,7 +49,7 @@ function buildHost() {
     <div id="curInfo" class="muted small"></div>
     <div class="row" id="stageCtl" style="margin-top:10px">
       <button class="sm green goBtn">시작</button>
-      <input id="addSec" type="number" value="20" style="width:80px"><button class="sm" id="tStart">남은 시간 설정</button>
+      <input id="addM" type="number" value="0" min="0" style="width:64px"> 분 <input id="addS" type="number" value="20" min="0" max="59" style="width:64px"> 초<button class="sm" id="tStart">남은 시간 설정</button>
       <button class="sm" id="lockBtn">제출 마감</button>
       <button class="sm blue" id="revealBtn">결과 공개</button>
       <button class="sm ghost" id="clearResp">제출 초기화</button>
@@ -176,7 +176,7 @@ function buildHost() {
   });
 
   $("sStart").onclick = () => {
-    const t = $("sType").value, sec = Number($("sTimer").value) || 0;
+    const t = $("sType").value, sec = Math.max(0, (Number($("sTimerM").value) || 0) * 60 + (Number($("sTimerS").value) || 0));
     const st = { id: "s" + Date.now().toString(36), type: t, title: $("sTitle").value.trim(), locked: false, revealed: false, startedAt: serverTimestamp() };
     if (t === "choice") {
       st.options = [...document.querySelectorAll(".sOpt")].map(i => i.value.trim()).filter(Boolean);
@@ -235,7 +235,7 @@ function buildHost() {
     update(ref(db, "game"), u);
     logAct(`시작: ${TYPES[st.type]}${st.title ? " " + st.title : ""}`);
   });
-  $("tStart").onclick = () => { const sec = Number($("addSec").value) || 0; update(ref(db, "game/stage"), sec ? { timerEnd: now() + sec * 1000, locked: false } : { timerEnd: null }); logAct(`타이머 ${sec}초`); };
+  $("tStart").onclick = () => { const sec = Math.max(0, (Number($("addM").value) || 0) * 60 + (Number($("addS").value) || 0)); update(ref(db, "game/stage"), sec ? { timerEnd: now() + sec * 1000, locked: false } : { timerEnd: null }); logAct(`타이머 ${sec}초`); };
   $("lockBtn").onclick = () => { set(ref(db, "game/stage/locked"), !stage().locked); logAct(stage().locked ? "제출 재개" : "제출 마감"); };
   $("revealBtn").onclick = () => { update(ref(db, "game"), { "stage/revealed": !stage().revealed, "stage/locked": true, screen: "stage" }); logAct(stage().revealed ? "공개 취소" : "결과 공개"); };
   $("clearResp").onclick = () => { remove(ref(db, `responses/${stage().id}`)); logAct("제출 초기화"); };

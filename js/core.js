@@ -101,7 +101,7 @@ function tick() {
   }
   document.querySelectorAll("[data-timer]").forEach(el => {
     const t = timerLeft();
-    el.textContent = t == null ? "" : t;
+    el.textContent = t == null ? "" : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
     el.classList.toggle("low", t != null && t <= 5);
   });
   document.querySelectorAll("[data-count]").forEach(el => { el.textContent = Math.max(1, Math.ceil(((stage().startAt || 0) - now()) / 1000)); });
