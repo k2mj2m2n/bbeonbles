@@ -16,6 +16,7 @@ const FILES = [
   "games/duel.js",
   "games/hunt.js",    // 수식 보물찾기    // 그림 대결
   "join.js",          // 참가 화면
+  "rules.js",         // 규칙 보기 바텀시트
   "player.js",        // 플레이어 화면
   "host.js",          // 진행자 화면
   "screen.js",        // 모니터 화면

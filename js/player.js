@@ -113,7 +113,7 @@ function renderPlayer() {
   if (st.revealed && mine && st.type !== "draw" && st.type !== "timing" && st.type !== "wordle") body += `<div class="muted" style="text-align:center">결과가 모니터에 공개됐어요</div>`;
 
   $app.innerHTML = `<div class="player${st.type === "yacht" || st.type === "hunt" ? " yscroll" : ""}">
-    <div class="p-head"><div><div class="name">${esc(me.name)} ${tBadge(myTeam)}</div><div class="muted small">코드 ${esc(code)}</div></div><div class="score" id="myScore">${hideScore ? "" : (me.score || 0) + "점"}</div></div>
+    <div class="p-head"><button class="rules-btn" data-rules>규칙 보기</button><div class="grow"><div class="name">${esc(me.name)} ${tBadge(myTeam)}</div><div class="muted small">코드 ${esc(code)}</div></div><div class="score" id="myScore">${hideScore ? "" : (me.score || 0) + "점"}</div></div>
     <div class="stage">${body}</div>
   </div>`;
   tick();
