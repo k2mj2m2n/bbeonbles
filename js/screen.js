@@ -21,8 +21,21 @@ function playBuzz() {
   [523, 784].forEach(f => { const o = audioCtx.createOscillator(); o.type = "square"; o.frequency.value = f; o.connect(gain); o.start(t); o.stop(t + 0.72); });
 }
 
+// 룰 영상 (유튜브). 같은 영상이면 다시 그리지 않아야 재생이 끊기지 않음
+const VIDEOS = [
+  ["puF7x4rxIpk", "오프닝"], ["gxmrBNScufw", "소개"], ["P10WbFvuwmw", "양자택일"],
+  ["atMjIS8vhKc", "수식 보물찾기"], ["vQ177Yu4rno", "비밀 요트다이스"], ["76jvzGKmkBc", "명제게임"],
+];
 function renderScreen() {
   const st = stage(), mode = S.game.screen || "lobby", P = playersArr(), R = resp();
+  if (mode === "video") {
+    const v = S.game.video || {}, key = `${v.id}:${v.at || 0}`;
+    const cur = document.getElementById("vidWrap");
+    if (cur && cur.dataset.key === key) return;
+    $app.innerHTML = v.id ? `<div class="vidfull" id="vidWrap" data-key="${esc(key)}"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.id)}?autoplay=1&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3" title="룰 영상" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe></div>`
+      : `<div class="screen"><div class="big" style="margin:auto 0">영상을 선택해 주세요</div></div>`;
+    return;
+  }
   // first buzzer press: big name + buzzer sound, once per stage
   let firstBuzz = null, popNow = false;
   if (st.type === "buzzer") {

@@ -61,7 +61,8 @@ function buildHost() {
 
   <div class="card">
     <h3>모니터 화면 제어</h3>
-    <div class="seg"><button data-scr="message">메시지</button><button data-scr="stage">현재 게임</button><button data-scr="score">점수판</button><button data-scr="lobby">접속 현황</button><button data-scr="timer">타이머</button></div>
+    <div class="seg"><button data-scr="message">메시지</button><button data-scr="stage">현재 게임</button><button data-scr="score">점수판</button><button data-scr="lobby">접속 현황</button><button data-scr="timer">타이머</button><button data-scr="video">영상</button></div>
+    <div class="vidpick" id="vidPick"></div>
     <div class="row" style="margin-top:10px;flex-wrap:nowrap"><input class="grow" id="msg" placeholder="모니터/대기 화면에 띄울 문구"><button class="sm" id="msgBtn">문구 적용</button></div>
     <label class="row small muted" style="margin-top:8px"><input type="checkbox" id="hideScores" style="width:auto"> 플레이어 화면에서 점수 숨기기</label>
     <label class="row small muted"><input type="checkbox" id="hideSubmit" style="width:auto"> 모니터에서 제출 현황(인원 수·제출자) 숨기기</label>
@@ -242,6 +243,11 @@ function buildHost() {
   $("clearResp").onclick = () => { remove(ref(db, `responses/${stage().id}`)); logAct("제출 초기화"); };
   $("idleBtn").onclick = () => { set(ref(db, "game/stage"), { type: "idle", id: "idle" + Date.now().toString(36) }); logAct("대기 화면"); };
   document.querySelectorAll("[data-scr]").forEach(b => b.onclick = () => { set(ref(db, "game/screen"), b.dataset.scr); logAct(`모니터: ${b.textContent}`); });
+  $("vidPick").onclick = e => {
+    const b = e.target.closest("[data-vid]"); if (!b) return;
+    const id = b.dataset.vid, name = (VIDEOS.find(v => v[0] === id) || [, ""])[1];
+    update(ref(db, "game"), { screen: "video", video: { id, at: now() } }); logAct(`모니터: 영상 ${name} 재생`);
+  };
   $("msgBtn").onclick = () => { set(ref(db, "game/message"), $("msg").value.trim()); logAct("문구 변경"); };
   $("hideScores").onchange = e => set(ref(db, "game/hideScores"), e.target.checked);
   $("rulesSel").onchange = e => { set(ref(db, "game/rulesId"), e.target.value || null); logAct(`플레이어 규칙 보기: ${e.target.selectedOptions[0].textContent}`); };
@@ -382,7 +388,8 @@ function updateHost() {
   $("revealBtn").textContent = st.revealed ? "공개 취소" : "결과 공개";
   const ae = document.activeElement;
   if (!(st.type === "yacht" && ae && ae.dataset && ae.dataset.yfree != null) && !(st.type === "duel" && ae && ae.id === "dPrompt") && !(st.type === "hunt" && ae && ae.dataset && ae.dataset.hkeep != null)) $("results").innerHTML = st.type === "idle" ? "" : st.type === "hunt" ? huntHostHTML(st) : st.type === "yacht" ? yachtHostHTML(st) : st.type === "duel" ? duelHostHTML() : resultsHTML(false);
-  $("scrNow").textContent = `지금 모니터: ${{ stage: "현재 게임", score: "점수판", message: "메시지", lobby: "접속 현황", timer: "타이머" }[S.game.screen] || "접속 현황"}`;
+  $("scrNow").textContent = `지금 모니터: ${{ stage: "현재 게임", score: "점수판", message: "메시지", lobby: "접속 현황", timer: "타이머", video: "영상" }[S.game.screen] || "접속 현황"}${S.game.screen === "video" && S.game.video ? ` · ${(VIDEOS.find(v => v[0] === S.game.video.id) || [, ""])[1]}` : ""}`;
+  renderVidPick();
   document.querySelectorAll(".seg [data-scr]").forEach(b => b.classList.toggle("on", b.dataset.scr === (S.game.screen || "lobby")));
   $("hideScores").checked = !!S.game.hideScores;
   if (document.activeElement !== $("rulesSel")) $("rulesSel").value = S.game.rulesId || "";
@@ -473,3 +480,11 @@ function pSorted(rows, so) {
 }
 const sortTh = (attr, so, k, label, cls = "") => `<th class="sortable ${cls} ${so.k === k ? "on" : ""}" data-${attr}="${k}">${label}<span class="arr">${so.k === k ? (so.d > 0 ? "▲" : "▼") : ""}</span></th>`;
 
+
+// 모니터 영상 선택 버튼 (누르면 처음부터 재생)
+function renderVidPick() {
+  const box = document.getElementById("vidPick"); if (!box) return;
+  const cur = S.game.screen === "video" && S.game.video ? S.game.video.id : null;
+  const html = `<div class="small muted" style="margin:10px 0 6px">룰 영상 · 누르면 모니터에서 처음부터 재생</div><div class="row" style="gap:6px">${VIDEOS.map(([id, name]) => `<button class="sm ${cur === id ? "amber" : "ghost"}" data-vid="${id}">${cur === id ? "▶ " : ""}${esc(name)}</button>`).join("")}</div>`;
+  if (box.innerHTML !== html) box.innerHTML = html;
+}
