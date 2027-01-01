@@ -53,7 +53,8 @@ const YIT_DEF = { re: 1, oe: 2, fl: 1 };
 const yItBuy = (y, code, k) => (((y.buy || {})[code] || {})[k]) || 0;
 const yItLeft = (y, code, k) => Math.max(0, (y.settings[YIT[k]] ?? YIT_DEF[k]) + yItBuy(y, code, k) - ((((y.items || {})[code] || {})[k]) || 0));
 // 카드 주사위 완전 비공개: 차례가 끝나도 안 보이고, 다음 사람 후보에서도 빠짐
-const ySecret = y => !!y.settings.secretCard;
+// 카드 주사위는 항상 완전 비공개 (룰 확정). 옛 설정값과 상관없이 적용
+const ySecret = y => true;
 // 아이템(홀짝·뒤집기) 고르는 중이면 굴리기·확정을 막음
 const yItemBusy = () => !!(yLocal.oe || yLocal.fl);
 const rollPar = p => (p === "odd" ? [1, 3, 5] : [2, 4, 6])[Math.floor(Math.random() * 3)];
