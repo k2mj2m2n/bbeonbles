@@ -141,7 +141,10 @@ function yItemsHTML(y, t, code, active) {
 }
 function yHandHTML(y, code, selectable) {
   const hand = yHand(y, code);
-  return `<div class="ymeta">${selectable ? "낼 카드를 고르세요" : "남은 카드"}</div><div class="yhand">${hand.map(c => `<button class="ycard ${yLocal.card === c ? "sel" : ""}" ${selectable ? `data-ycard="${c}"` : "disabled"}>${yCardLabel(c)}</button>`).join("") || `<span class="muted small">없음</span>`}</div>`;
+  // 같은 숫자 카드는 한 장으로 묶고 남은 장수를 뱃지로 표시 (수식 보물찾기와 같은 방식)
+  const groups = []; hand.forEach(c => { const k = yCardLabel(c), g = groups.find(x => x.k === k); if (g) g.ids.push(c); else groups.push({ k, ids: [c] }); });
+  return `<div class="ymeta">${selectable ? "낼 카드를 고르세요" : "남은 카드"}</div><div class="yhand">${groups.map(g => { const on = g.ids.includes(yLocal.card);
+    return `<button class="ycard ${isJ(g.ids[0]) ? "jk" : ""} ${on ? "sel" : ""}" ${selectable ? `data-ycard="${on ? yLocal.card : g.ids[0]}"` : "disabled"}>${g.k}${g.ids.length > 1 ? `<i>×${g.ids.length}</i>` : ""}</button>`; }).join("") || `<span class="muted small">없음</span>`}</div>`;
 }
 function yachtPlayerHTML(code) {
   const y = Y(); if (!y) return `<div class="q">비밀 요트다이스 준비 중</div>`;
