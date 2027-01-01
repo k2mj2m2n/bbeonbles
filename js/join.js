@@ -10,7 +10,6 @@ function renderJoin() {
     <input id="code" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000">
     <button class="primary" type="submit">입장</button>
     <div class="muted small" id="err"></div>
-    <div class="row" style="justify-content:center"><a class="muted small" href="#/host">진행자</a><span class="muted small">·</span><a class="muted small" href="#/screen">모니터</a></div>
   </form></div>`;
   const saved = localStorage.getItem("bb_code");
   if (saved) document.getElementById("code").value = saved;
