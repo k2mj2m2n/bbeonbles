@@ -51,15 +51,21 @@ function hScore(tok, hand) {
   const left = hCount(hand, false) - used;
   return { v: e.v, d: Math.round(Math.abs(e.v - 100) * 1e4) / 1e4, used, left, cs: used - left };
 }
+// 기진출자: 참여는 하지만 순위에 기록하지 않음 (카드 점수의 절반을 칩으로)
+const hEx = c => !!(((HU() || {}).ex || {})[c]);
 function hRanking() {
   const R = resp();
-  return hCodes().map(c => ({ code: c, r: R[c] || null })).sort((a, b) => {
+  const list = hCodes().map(c => ({ code: c, r: R[c] || null, ex: hEx(c) })).sort((a, b) => {
+    if (a.ex !== b.ex) return a.ex ? 1 : -1;
     if (!a.r && !b.r) return 0; if (!a.r) return 1; if (!b.r) return -1;
     return a.r.d - b.r.d || ((b.r.used - b.r.left) - (a.r.used - a.r.left)) || (a.r.at || 0) - (b.r.at || 0);
   });
+  let n = 0; list.forEach(x => { x.rank = x.ex ? null : ++n; });
+  return list;
 }
-const hRankHTML = me => `<div class="cards hrank">${hRanking().map((x, i) => `<div class="cardp ${i === 0 && x.r ? "top1" : ""}" style="${x.code === me ? "box-shadow:inset 0 0 0 2px var(--amber)" : ""}">
-  <span class="rk">${x.r ? i + 1 + "위" : "-"}</span><span class="nm">${esc(hName(x.code))}</span>${x.r ? `<span class="sc">${x.r.v}</span><span class="sub hx">${hExprStr(x.r.tok || [])}</span><span class="sub">차이 ${x.r.d} · 카드 점수 ${x.r.used - x.r.left} (사용 ${x.r.used} − 남김 ${x.r.left})</span>` : `<span class="sub">미제출</span>`}</div>`).join("")}</div>`;
+const hChipHalf = r => r ? (r.used - r.left) / 2 : null;
+const hRankHTML = me => `<div class="cards hrank">${hRanking().map(x => `<div class="cardp ${x.rank === 1 && x.r ? "top1" : ""}" style="${x.code === me ? "box-shadow:inset 0 0 0 2px var(--amber)" : ""}${x.ex ? ";opacity:.7" : ""}">
+  <span class="rk">${x.ex ? "기진출" : x.r ? x.rank + "위" : "-"}</span><span class="nm">${esc(hName(x.code))}</span>${x.r ? `<span class="sc">${x.r.v}</span><span class="sub hx">${hExprStr(x.r.tok || [])}</span><span class="sub">차이 ${x.r.d} · 카드 점수 ${x.r.used - x.r.left} (사용 ${x.r.used} − 남김 ${x.r.left})</span>${x.ex ? `<span class="sub">순위 미기록 · 칩 ${hChipHalf(x.r)}개</span>` : ""}` : `<span class="sub">${x.ex ? "기진출 · " : ""}미제출</span>`}</div>`).join("")}</div>`;
 
 // 보유 카드 칩
 function hHandHTML(hand, used, attr) {
@@ -168,22 +174,24 @@ function huntHostHTML(st) {
 // 진행자 표: 행을 누르면 뽑을 사람으로 선택, 헤더를 누르면 정렬
 const hSort = { k: "rank", d: 1 };
 function huntTable(h) {
-  const rows = hRanking().map(({ code: c, r }, i) => { const hand = hHand(h, c);
-    return { c, r, hand, rank: i + 1, name: hName(c), num: HN.reduce((s, k) => s + (hand[k] || 0), 0), op: HO.reduce((s, k) => s + (hand[k] || 0), 0), J: hand.J || 0 }; });
+  const rows = hRanking().map(({ code: c, r, ex, rank }, i) => { const hand = hHand(h, c);
+    return { c, r, ex, hand, rank: ex ? 900 + i : rank, name: hName(c), num: HN.reduce((s, k) => s + (hand[k] || 0), 0), op: HO.reduce((s, k) => s + (hand[k] || 0), 0), J: hand.J || 0 }; });
   const v = x => ({ rank: x.rank, name: x.name, num: x.num, op: x.op, all: x.num + x.op, J: x.J, d: x.r ? x.r.d : Infinity })[hSort.k];
   rows.sort((a, b) => { const p = v(a), q = v(b); const c = typeof p === "string" ? p.localeCompare(q, "ko") : (p === q ? 0 : p > q ? 1 : -1); return hSort.d * c || a.rank - b.rank; });
   const th = (k, l, cls = "") => `<th class="sortable ${cls} ${hSort.k === k ? "on" : ""}" data-hsort="${k}">${l}<span class="arr">${hSort.k === k ? (hSort.d > 0 ? "▲" : "▼") : ""}</span></th>`;
   const pick = h.phase === "hunt";
-  return `<div class="scroll"><table class="ptable htab2"><thead><tr>${pick ? "<th></th>" : ""}${th("rank", "순위", "num")}${th("name", "이름")}${th("num", "숫자", "num")}${th("op", "기호", "num")}${th("all", "합계", "num")}<th>보유 카드</th>${th("J", "조커", "num")}${th("d", "제출")}</tr></thead><tbody>
-    ${rows.map(x => `<tr class="${pick ? "pick" : ""} ${pick && hHost.sel === x.c ? "sel" : ""}" ${pick ? `data-hsel="${x.c}"` : ""}>${pick ? `<td><span class="radio ${hHost.sel === x.c ? "on" : ""}"></span></td>` : ""}<td class="num muted">${x.r ? x.rank : "-"}</td><td class="nm">${esc(x.name)}</td><td class="num">${x.num}</td><td class="num">${x.op}</td><td class="num"><b>${x.num + x.op}</b></td>
+  return `<div class="scroll"><table class="ptable htab2"><thead><tr>${pick ? "<th></th>" : ""}${th("rank", "순위", "num")}${th("name", "이름")}${th("num", "숫자", "num")}${th("op", "기호", "num")}${th("all", "합계", "num")}<th>보유 카드</th>${th("J", "조커", "num")}${th("d", "제출")}<th>기진출</th></tr></thead><tbody>
+    ${rows.map(x => `<tr class="${pick ? "pick" : ""} ${pick && hHost.sel === x.c ? "sel" : ""}" ${pick ? `data-hsel="${x.c}"` : ""}>${pick ? `<td><span class="radio ${hHost.sel === x.c ? "on" : ""}"></span></td>` : ""}<td class="num muted">${x.ex ? "기진출" : x.r ? x.rank : "-"}</td><td class="nm">${esc(x.name)}</td><td class="num">${x.num}</td><td class="num">${x.op}</td><td class="num"><b>${x.num + x.op}</b></td>
       <td class="hx">${[...HN, ...HO].filter(k => x.hand[k]).map(k => `${esc(hLab(k))}${x.hand[k] > 1 ? "×" + x.hand[k] : ""}`).join(" ") || "-"}</td>
       <td class="num"><span class="jk"><button class="sm ghost" data-hjk="${x.c}" data-d="-1" ${x.J ? "" : "disabled"}>−</button> ${x.J} <button class="sm ghost" data-hjk="${x.c}" data-d="1">+</button></span></td>
-      <td>${x.r ? `${hExprStr(x.r.tok || [])} = <b>${x.r.v}</b><br><span class="muted small">차이 ${x.r.d} · 카드 점수 ${x.r.used - x.r.left} (사용 ${x.r.used} − 남김 ${x.r.left})</span>` : "-"}</td></tr>`).join("")}
+      <td>${x.r ? `${hExprStr(x.r.tok || [])} = <b>${x.r.v}</b><br><span class="muted small">차이 ${x.r.d} · 카드 점수 ${x.r.used - x.r.left} (사용 ${x.r.used} − 남김 ${x.r.left})</span>${x.ex ? `<br><span class="small" style="color:var(--amber)">칩 ${hChipHalf(x.r)}개 (카드 점수 ÷ 2)</span>` : ""}` : "-"}</td>
+      <td><button class="sm ${x.ex ? "amber" : "ghost"}" data-hex="${x.c}">${x.ex ? "기진출" : "일반"}</button></td></tr>`).join("")}
     </tbody></table></div>`;
 }
 function huntHostClick(e) {
   const t = e.target;
   const so = t.closest("[data-hsort]"); if (so) { const k = so.dataset.hsort; if (hSort.k === k) hSort.d = -hSort.d; else { hSort.k = k; hSort.d = ["num", "op", "all", "J"].includes(k) ? -1 : 1; } return rerender(); }
+  const ex = t.closest("[data-hex]"); if (ex) { const c = ex.dataset.hex, v = !hEx(c); update(ref(db, "game/hunt/ex"), { [c]: v || null }); logAct(`보물찾기: ${hName(c)} ${v ? "기진출(순위 미기록)" : "일반 참가"}로 변경`); return; }
   if (t.closest("[data-hjk]") === null) { const s = t.closest("[data-hsel]"); if (s) { const c = s.dataset.hsel; hHost.sel = hHost.sel === c ? null : c; return rerender(); } }
   const k = t.closest("[data-hkind]"); if (k) { hHost.kind = k.dataset.hkind; return rerender(); }
   const j = t.closest("[data-hjk]"); if (j && !j.disabled) {

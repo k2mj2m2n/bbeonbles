@@ -42,8 +42,10 @@ const yDice = t => [t.a?.v ?? null, t.b?.v ?? null, ...(t.free || [null, null, n
 const yNewTurn = (code, a, offer) => ({ code, a: a || null, offer: offer || null, b: null, free: [0, 0, 0], held: [false, false, false], rolls: 0, extra: 0, oe: null, fl: null, step: offer ? "take" : "card" });
 const yMaxR = (y, t) => (y.settings.rolls || 3) + (t && t.extra ? 1 : 0);
 const YIT = { re: "itRe", oe: "itOe", fl: "itFl" };
-const YIT_DEF = { re: 2, oe: 2, fl: 1 };
-const yItLeft = (y, code, k) => Math.max(0, (y.settings[YIT[k]] ?? YIT_DEF[k]) - ((((y.items || {})[code] || {})[k]) || 0));
+const YIT_DEF = { re: 1, oe: 2, fl: 1 };
+// 기본 장수 + 칩으로 추가 구매한 장수 − 사용한 장수
+const yItBuy = (y, code, k) => (((y.buy || {})[code] || {})[k]) || 0;
+const yItLeft = (y, code, k) => Math.max(0, (y.settings[YIT[k]] ?? YIT_DEF[k]) + yItBuy(y, code, k) - ((((y.items || {})[code] || {})[k]) || 0));
 // 카드 주사위 완전 비공개: 차례가 끝나도 안 보이고, 다음 사람 후보에서도 빠짐
 const ySecret = y => !!y.settings.secretCard;
 // 아이템(홀짝·뒤집기) 고르는 중이면 굴리기·확정을 막음
@@ -133,8 +135,8 @@ function yItemsHTML(y, t, code, active) {
       <div class="row" style="justify-content:center;flex-wrap:nowrap"><button class="sm ghost" data-yitem="oex">취소</button><button class="sm blue" data-yitem="oeok" ${yLocal.oe.i != null && yLocal.oe.p ? "" : "disabled"}>홀짝 주사위 사용</button></div></div>`;
   }
   return `<div class="yitems row" style="justify-content:center;flex-wrap:nowrap">
-    <button class="sm ${t.extra || re <= 0 ? "ghost" : "amber"}" data-yitem="re" ${t.extra || re <= 0 ? "disabled" : ""}>+1 굴리기 ${re}장</button>
-    <button class="sm ${t.oe || oe <= 0 || t.rolls >= maxR ? "ghost" : "amber"}" data-yitem="oe" ${t.oe || oe <= 0 || t.rolls >= maxR ? "disabled" : ""}>홀짝 ${oe}장</button>
+    <button class="sm ${t.extra || re <= 0 || !t.rolls ? "ghost" : "amber"}" data-yitem="re" ${t.extra || re <= 0 || !t.rolls ? "disabled" : ""}>+1 굴리기 ${re}장</button>
+    <button class="sm ${t.oe || oe <= 0 || !t.rolls || t.rolls >= maxR ? "ghost" : "amber"}" data-yitem="oe" ${t.oe || oe <= 0 || !t.rolls || t.rolls >= maxR ? "disabled" : ""}>홀짝 ${oe}장</button>
     <button class="sm ${t.fl || fl <= 0 || !t.rolls ? "ghost" : "amber"}" data-yitem="fl" ${t.fl || fl <= 0 || !t.rolls ? "disabled" : ""}>뒤집기 ${fl}장</button></div>`;
 }
 function yHandHTML(y, code, selectable) {
@@ -215,8 +217,8 @@ function yachtPlayerBind(code, st) {
     if (d.yoep && yLocal.oe) { yLocal.oe.p = d.yoep; return rr(); }
     if (d.yitem && t && t.step === "roll" && t.code === code) {
       const it = (y.items || {})[code] || {};
-      if (d.yitem === "re" && !t.extra && yItLeft(y, code, "re") > 0) update(ref(db, "game/yacht"), { "turn/extra": 1, [`items/${code}/re`]: (it.re || 0) + 1 });
-      if (d.yitem === "oe" && !t.oe && yItLeft(y, code, "oe") > 0) { yLocal.fl = null; yLocal.oe = { i: t.free.findIndex((v, i) => !t.held[i]), p: null }; if (yLocal.oe.i < 0) yLocal.oe.i = null; return rr(); }
+      if (d.yitem === "re" && !t.extra && t.rolls && yItLeft(y, code, "re") > 0) update(ref(db, "game/yacht"), { "turn/extra": 1, [`items/${code}/re`]: (it.re || 0) + 1 });
+      if (d.yitem === "oe" && !t.oe && t.rolls && t.rolls < yMaxR(y, t) && yItLeft(y, code, "oe") > 0) { yLocal.fl = null; yLocal.oe = { i: t.free.findIndex((v, i) => !t.held[i]), p: null }; if (yLocal.oe.i < 0) yLocal.oe.i = null; return rr(); }
       if (d.yitem === "oex") { yLocal.oe = null; return rr(); }
       if (d.yitem === "fl" && !t.fl && t.rolls && yItLeft(y, code, "fl") > 0) { yLocal.oe = null; yLocal.fl = { i: null }; return rr(); }
       if (d.yitem === "flx") { yLocal.fl = null; return rr(); }
@@ -301,7 +303,8 @@ function yachtHostHTML(st) {
         <button class="sm blue" data-yhost="phys" ${ok ? "" : "disabled"}>최종 결과로 확정</button>
         <span class="muted small">굴림 ${t.rolls || 0} / ${yMaxR(y, t)}${t.oe ? ` · ${t.oe.i + 1}번은 ${yOeLabel(t.oe)} (${t.oe.p === "odd" ? "1·3·5" : "2·4·6"})` : ""} · 고정: 다시 굴리지 않고 남겨둔 주사위</span></div></div>`;
   }
-  return `<div class="ymeta" style="text-align:left">${status}</div>${phys}
+  const buy = y.phase === "play" ? `<div class="ybuy"><b class="small">아이템 추가 구매 (칩 2개)</b><table class="ptable"><thead><tr><th>이름</th><th class="num">+1 굴리기</th><th class="num">홀짝</th><th class="num">뒤집기</th></tr></thead><tbody>${y.order.map(c => `<tr><td class="nm">${esc(yName(c))}</td>${["re", "oe", "fl"].map(k => `<td class="num"><span class="jk"><button class="sm ghost" data-yhost="buy:${c}:${k}:-1" ${yItBuy(y, c, k) ? "" : "disabled"}>−</button> ${yItLeft(y, c, k)}${yItBuy(y, c, k) ? `<span class="muted small"> (+${yItBuy(y, c, k)})</span>` : ""} <button class="sm ghost" data-yhost="buy:${c}:${k}:1">+</button></span></td>`).join("")}</tr>`).join("")}</tbody></table><div class="muted small">남은 장수 (괄호 = 구매한 장수). 칩 2개를 받은 뒤 + 를 누르세요</div></div>` : "";
+  return `<div class="ymeta" style="text-align:left">${status}</div>${phys}${buy}
     <div class="row" style="margin:6px 0">${y.phase === "play" ? `<button class="sm ghost" data-yhost="redo">이번 차례 처음부터</button><button class="sm ghost" data-yhost="predict">바로 족보 맞히기로</button>` : ""}${y.phase === "mid" ? `<button class="sm blue" data-yhost="resume">이어서 진행</button>` : ""}${y.phase === "predict" ? `<button class="sm blue" data-yhost="done">최종 결과 공개</button>` : ""}${y.phase === "done" ? `<button class="sm ghost" data-yhost="predict">족보 맞히기로 되돌리기</button>` : ""}</div>
     <div style="overflow:auto"><table class="ytable">${head}${rows}
       <tr class="s"><td>보너스</td>${tots.map(x => `<td>${x.up}/63 ${x.bonus ? "+35" : ""}</td>`).join("")}</tr>
@@ -319,6 +322,11 @@ function yachtHostAction(act) {
     if (t.fl) u[`items/${t.code}/fl`] = Math.max(0, (it.fl || 0) - 1);
     const st = stage();
     update(ref(db, "game/yacht"), u); logAct(`요트: ${yName(t.code)} 차례 처음부터 (${st.title || ""})`);
+  }
+  if (act.startsWith("buy:")) {
+    const [, c, k, d] = act.split(":"), n = +d;
+    runTransaction(ref(db, `game/yacht/buy/${c}/${k}`), v => Math.max(0, (v || 0) + n));
+    logAct(`요트: ${yName(c)} ${{ re: "1회 더 굴리기", oe: "홀짝 주사위", fl: "주사위 뒤집기" }[k]} ${n > 0 ? "구매 +1" : "구매 취소 −1"}`); return;
   }
   if (act === "phys") yApplyDraft(true);
   if (act === "papply") yApplyDraft(false);

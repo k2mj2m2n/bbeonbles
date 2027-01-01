@@ -372,3 +372,4 @@ html:has(.player:not(.yscroll)),body:has(.player:not(.yscroll)){overflow:hidden;
 .screen .clock{font-size:min(34vh,22vw);font-weight:900;text-align:center;font-variant-numeric:tabular-nums;line-height:1;margin:auto 0;letter-spacing:-.02em}
 .screen .clock.low{color:var(--amber)}.screen .clock.over{color:var(--red)}
 .screen .clockmsg{font-weight:900;margin-bottom:6vh;color:var(--sub)}.screen .clockmsg.end{color:var(--red)}.screen .clock.none{color:var(--line)}
+.ybuy{margin:8px 0;padding:8px 10px;border:1px solid var(--line,#333);border-radius:8px}.ybuy .ptable{margin:6px 0 4px}.ybuy .jk{white-space:nowrap}
