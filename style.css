@@ -375,7 +375,7 @@ html:has(.player:not(.yscroll)),body:has(.player:not(.yscroll)){overflow:hidden;
 .ybuy{margin:8px 0;padding:8px 10px;border:1px solid var(--line,#333);border-radius:8px}.ybuy .ptable{margin:6px 0 4px}.ybuy .jk{white-space:nowrap}
 /* 규칙 보기 */
 .p-head .grow{flex:1;min-width:0}
-.rules-btn{flex:none;padding:7px 11px;font-size:13px;font-weight:700;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--ink);margin-right:10px;align-self:center}
+.rules-btn{flex:none;padding:7px 11px;font-size:13px;font-weight:700;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--ink);align-self:center}
 #rulesWrap{position:fixed;inset:0;z-index:200;pointer-events:none}
 #rulesWrap .rback{position:absolute;inset:0;background:rgba(0,0,0,.55);opacity:0;transition:opacity .22s}
 #rulesWrap .rsheet{position:absolute;left:0;right:0;bottom:0;max-height:86dvh;display:flex;flex-direction:column;background:var(--panel);border-top-left-radius:18px;border-top-right-radius:18px;border-top:1px solid var(--line);transform:translateY(100%);transition:transform .26s cubic-bezier(.2,.8,.2,1);max-width:640px;margin:0 auto;padding-bottom:env(safe-area-inset-bottom)}
@@ -389,4 +389,4 @@ html:has(.player:not(.yscroll)),body:has(.player:not(.yscroll)){overflow:hidden;
 .rbody h3{margin:0 0 6px;font-size:20px}.rbody h4{margin:16px 0 6px;font-size:15px;color:var(--amber)}
 .rbody .rlead{color:var(--sub);margin:0 0 6px}.rbody ul,.rbody ol{margin:0;padding-left:20px}.rbody li{margin:3px 0}
 .rtab{width:100%;border-collapse:collapse;margin:4px 0 8px;font-size:13.5px}.rtab td{border-bottom:1px solid var(--line);padding:6px 6px;vertical-align:top}.rtab td:first-child{white-space:nowrap;font-weight:700}.rtab td.num{white-space:nowrap;text-align:right;color:var(--sub)}
-.rgrab,.rhead,.rtabs{flex:none}#rulesWrap .rsheet{height:min(86dvh,780px)}
+.rgrab,.rhead,.rtabs{flex:none}#rulesWrap .rsheet{max-height:min(86dvh,780px)}

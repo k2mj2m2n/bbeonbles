@@ -19,11 +19,12 @@ function renderPlayer() {
     $app.innerHTML = `<div style="min-height:80dvh;display:grid;place-items:center;text-align:center;padding:24px"><div><div class="brand" style="font-size:22px;margin-bottom:18px"><b>뻔</b>블스 플랜</div><div style="font-size:22px;font-weight:800;margin-bottom:8px">${esc(me.name)}</div><div class="muted">지금은 미참여 상태예요.<br>진행자가 참여로 바꾸면 다시 게임 화면이 열려요.</div></div></div>`;
     return;
   }
+  rulesRender();
   const st = stage();
   const myKey = unitKey(st, code), myTeam = teamOf(code);
   const mine = resp()[myKey];
   const hideScore = S.game.hideScores;
-  const key = JSON.stringify([st.id, st.type, st.locked, st.revealed, !!mine, mine && mine.v, me.name, hideScore ? 0 : me.score, st.timerEnd, timeUp(st), phase(st), mine && mine.rows ? mine.rows.length : 0, myTeam && myTeam.name, myTeam && myTeam.color, st.teamMode, st.type === "flags" ? flagStep(st) : 0, st.type === "yacht" ? JSON.stringify([S.game.yacht, resp()["sheet_" + code], resp()["pred_" + code]]) : 0, st.type === "duel" ? duelKeyFor(code) : 0, st.type === "wordle" ? [wprac.on, wprac.i] : 0, st.type === "order" && osel.sid === st.id ? [osel.s.join(), ordPenLeft() > 0] : 0, st.type === "hunt" ? huntPlayerKey(code) : 0]);
+  const key = JSON.stringify([(rulesCurrent() || {}).id, st.id, st.type, st.locked, st.revealed, !!mine, mine && mine.v, me.name, hideScore ? 0 : me.score, st.timerEnd, timeUp(st), phase(st), mine && mine.rows ? mine.rows.length : 0, myTeam && myTeam.name, myTeam && myTeam.color, st.teamMode, st.type === "flags" ? flagStep(st) : 0, st.type === "yacht" ? JSON.stringify([S.game.yacht, resp()["sheet_" + code], resp()["pred_" + code]]) : 0, st.type === "duel" ? duelKeyFor(code) : 0, st.type === "wordle" ? [wprac.on, wprac.i] : 0, st.type === "order" && osel.sid === st.id ? [osel.s.join(), ordPenLeft() > 0] : 0, st.type === "hunt" ? huntPlayerKey(code) : 0]);
   if (key === lastRenderKey) return;
   // 예측 점수 입력 중에는 화면을 새로 그리지 않음
   if (st.type === "yacht" && document.activeElement && document.activeElement.closest && document.activeElement.closest("#ypred") && !resp()["pred_" + code]) return;
@@ -113,7 +114,7 @@ function renderPlayer() {
   if (st.revealed && mine && st.type !== "draw" && st.type !== "timing" && st.type !== "wordle") body += `<div class="muted" style="text-align:center">결과가 모니터에 공개됐어요</div>`;
 
   $app.innerHTML = `<div class="player${st.type === "yacht" || st.type === "hunt" ? " yscroll" : ""}">
-    <div class="p-head"><button class="rules-btn" data-rules>규칙 보기</button><div class="grow"><div class="name">${esc(me.name)} ${tBadge(myTeam)}</div><div class="muted small">코드 ${esc(code)}</div></div><div class="score" id="myScore">${hideScore ? "" : (me.score || 0) + "점"}</div></div>
+    <div class="p-head"><div class="grow"><div class="name">${esc(me.name)} ${tBadge(myTeam)}</div><div class="muted small">코드 ${esc(code)}</div></div><div class="row" style="flex-wrap:nowrap;gap:10px;align-items:center"><div class="score" id="myScore">${hideScore ? "" : (me.score || 0) + "점"}</div>${rulesCurrent() ? `<button class="rules-btn" data-rules>규칙 보기</button>` : ""}</div></div>
     <div class="stage">${body}</div>
   </div>`;
   tick();

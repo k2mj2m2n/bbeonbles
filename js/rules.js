@@ -5,23 +5,22 @@
 // =================================================================
 const RULES = [
   { id: "flow", tab: "진행 방식", html: `
-    <p class="rlead">네 개의 게임으로 최후의 1인을 가려요.</p>
+    <p class="rlead">네 개의 게임으로 최후의 1인을 가려요. 각 게임의 규칙은 게임이 시작될 때 공개돼요.</p>
     <h4>결승 진출</h4>
     <ul>
-      <li>메인매치 1 <b>양자택일</b>: 1위 · 2위 결승 진출</li>
-      <li>메인매치 2 <b>수식 보물찾기</b>: 1위 결승 진출</li>
+      <li>두 번의 메인매치로 결승에 진출할 네 명을 가려요</li>
+      <li>첫 번째 메인매치의 1위 · 2위, 두 번째 메인매치의 1위는 바로 결승에 진출해요</li>
       <li>남은 한 자리는 두 메인매치의 점수를 합산해 가장 높은 플레이어가 차지해요</li>
     </ul>
     <h4>결승</h4>
     <ul>
-      <li>결승 1라운드 <b>비밀 요트다이스</b>: 4명 중 상위 2명이 다음 라운드로</li>
-      <li>결승 2라운드 <b>명제게임</b>: 1:1로 우승자 결정</li>
+      <li>결승 1라운드에서 네 명이 두 명으로 좁혀지고, 2라운드에서 1:1로 우승자를 가려요</li>
     </ul>
     <h4>공통 규칙</h4>
     <ul>
       <li>모든 게임은 이 단말기로 진행해요</li>
       <li>플레이어 간의 협상, 정보 거래, 거짓말은 모두 허용돼요</li>
-      <li>결승에 못 가도 판정단 · 주사위 담당으로 계속 참여하고, 상품을 받을 기회도 있어요</li>
+      <li>결승에 못 가도 게임에 계속 참여하며 영향을 주거나 상품을 받을 수 있어요</li>
     </ul>` },
   { id: "choice", tab: "양자택일", html: `
     <p class="rlead">두 개의 선택지 중 하나를 골라 최대한 많은 승점을 모으는 게임이에요.</p>
@@ -137,33 +136,33 @@ const RULES = [
       <li>점수가 같으면 서든데스로 명제를 하나씩 추가해 한 명만 성공할 때까지 진행해요</li>
     </ul>` },
 ];
-let rulesTab = null;
-function rulesDefaultTab() {
+// 스포 방지: 진행 중인 게임의 규칙 하나만 보여 줌. 진행자가 고르면 그걸 우선
+function rulesCurrent() {
+  const sel = S.game && S.game.rulesId;
+  if (sel === "off") return null;
+  if (sel) return RULES.find(r => r.id === sel) || null;
   const t = (stage() || {}).type || "";
-  if (t === "hunt") return "hunt";
-  if (t === "yacht") return "yacht";
-  if (["choice", "timing", "draw", "order", "duel"].includes(t)) return "choice";
-  return "flow";
+  return RULES.find(r => r.id === (t === "hunt" ? "hunt" : t === "yacht" ? "yacht" : "flow"));
 }
 function rulesRender() {
   const box = document.getElementById("rulesSheet"); if (!box) return;
-  const cur = RULES.find(r => r.id === rulesTab) || RULES[0];
-  box.querySelector(".rtabs").innerHTML = RULES.map(r => `<button class="rtabb ${r.id === cur.id ? "on" : ""}" data-rtab="${r.id}">${r.tab}</button>`).join("");
-  const body = box.querySelector(".rbody"); body.innerHTML = `<h3>${cur.tab}</h3>${cur.html}`; body.scrollTop = 0;
-  const on = box.querySelector(".rtabb.on"); if (on) on.scrollIntoView({ inline: "nearest", block: "nearest" });
+  const cur = rulesCurrent();
+  if (!cur) { rulesClose(); return; }
+  if (box.dataset.id === cur.id) return;
+  box.dataset.id = cur.id;
+  box.querySelector(".rhead b").textContent = cur.tab;
+  const body = box.querySelector(".rbody"); body.innerHTML = cur.html; body.scrollTop = 0;
 }
 function rulesOpen() {
   let wrap = document.getElementById("rulesWrap");
   if (!wrap) {
     wrap = document.createElement("div"); wrap.id = "rulesWrap";
-    wrap.innerHTML = `<div class="rback" data-rclose></div><div class="rsheet" id="rulesSheet" role="dialog" aria-label="게임 규칙"><div class="rgrab" data-rclose><span></span></div><div class="rhead"><b>게임 규칙</b><button class="sm ghost" data-rclose>닫기</button></div><div class="rtabs"></div><div class="rbody"></div></div>`;
+    wrap.innerHTML = `<div class="rback" data-rclose></div><div class="rsheet" id="rulesSheet" role="dialog" aria-label="게임 규칙"><div class="rgrab" data-rclose><span></span></div><div class="rhead"><b>규칙</b><button class="sm ghost" data-rclose>닫기</button></div><div class="rbody"></div></div>`;
     document.body.appendChild(wrap);
-    wrap.addEventListener("click", e => {
-      if (e.target.closest("[data-rclose]")) return rulesClose();
-      const t = e.target.closest("[data-rtab]"); if (t) { rulesTab = t.dataset.rtab; rulesRender(); }
-    });
+    wrap.addEventListener("click", e => { if (e.target.closest("[data-rclose]")) rulesClose(); });
   }
-  rulesTab = rulesDefaultTab(); rulesRender();
+  const s = document.getElementById("rulesSheet"); delete s.dataset.id;
+  rulesRender();
   requestAnimationFrame(() => wrap.classList.add("open"));
 }
 function rulesClose() { const w = document.getElementById("rulesWrap"); if (w) w.classList.remove("open"); }

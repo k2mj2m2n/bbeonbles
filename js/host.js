@@ -29,6 +29,7 @@ function renderHost() {
 function buildHost() {
   $app.innerHTML = `<div class="host">
   <div class="card full row"><span class="brand" style="font-size:22px"><b>뻔</b>블스 플랜 · 진행자</span><span class="pill">${esc(hostName())}</span><span class="grow"></span>
+    <label class="row small muted" style="flex-wrap:nowrap;gap:6px">플레이어 규칙 보기 <select id="rulesSel" style="width:auto;padding:6px 8px"><option value="">자동 (진행 중인 게임)</option><option value="flow">진행 방식</option><option value="choice">양자택일</option><option value="hunt">수식 보물찾기</option><option value="yacht">비밀 요트다이스</option><option value="prop">명제게임</option><option value="off">숨기기</option></select></label>
     <a href="#/screen" target="_blank"><button class="ghost sm">모니터 열기</button></a></div>
 
   <div class="hmain">
@@ -243,6 +244,7 @@ function buildHost() {
   document.querySelectorAll("[data-scr]").forEach(b => b.onclick = () => { set(ref(db, "game/screen"), b.dataset.scr); logAct(`모니터: ${b.textContent}`); });
   $("msgBtn").onclick = () => { set(ref(db, "game/message"), $("msg").value.trim()); logAct("문구 변경"); };
   $("hideScores").onchange = e => set(ref(db, "game/hideScores"), e.target.checked);
+  $("rulesSel").onchange = e => { set(ref(db, "game/rulesId"), e.target.value || null); logAct(`플레이어 규칙 보기: ${e.target.selectedOptions[0].textContent}`); };
   $("hideSubmit").onchange = e => { set(ref(db, "game/hideSubmit"), e.target.checked); logAct(e.target.checked ? "모니터 제출 현황 숨김" : "모니터 제출 현황 표시"); };
   $("addP").onclick = () => {
     const name = $("newName").value.trim(); if (!name) return;
@@ -383,6 +385,7 @@ function updateHost() {
   $("scrNow").textContent = `지금 모니터: ${{ stage: "현재 게임", score: "점수판", message: "메시지", lobby: "접속 현황", timer: "타이머" }[S.game.screen] || "접속 현황"}`;
   document.querySelectorAll(".seg [data-scr]").forEach(b => b.classList.toggle("on", b.dataset.scr === (S.game.screen || "lobby")));
   $("hideScores").checked = !!S.game.hideScores;
+  if (document.activeElement !== $("rulesSel")) $("rulesSel").value = S.game.rulesId || "";
   $("hideSubmit").checked = !!S.game.hideSubmit;
   if (document.activeElement?.id !== "msg") $("msg").value = S.game.message || "";
   const focusedSet = document.activeElement?.dataset?.setfor;
