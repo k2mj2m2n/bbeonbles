@@ -393,3 +393,4 @@ html:has(.player:not(.yscroll)),body:has(.player:not(.yscroll)){overflow:hidden;
 .ycard{position:relative;overflow:visible}.ycard.jk{width:auto;padding:0 8px;font-size:14px}
 .ycard i{position:absolute;right:-6px;top:-8px;font-style:normal;font-size:11px;font-weight:800;min-width:18px;height:18px;line-height:18px;border-radius:9px;background:var(--red);color:#fff;padding:0 4px}
 .yhand{gap:10px 8px;padding-top:10px}
+.ypnum{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}.ypnum input{width:120px;text-align:right;font-size:18px;font-weight:800}
