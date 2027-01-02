@@ -155,7 +155,7 @@ function huntScreenHTML(st) {
 const hRemainHTML = h => `<div class="hremain">${[...HN, ...HO].map(k => `<span class="${(h.deck[k] || 0) ? "" : "zero"}"><b>${esc(hLab(k))}</b> ${h.deck[k] || 0}</span>`).join("")}</div>`;
 
 // ---------- 진행자 ----------
-let hHost = { sel: null, kind: "num", n: 1 };  // 뽑을 사람은 한 명만, 뽑고 나면 선택 해제
+let hHost = { sel: null, kind: "num", n: 1, buy: "even" };  // 뽑을 사람은 한 명만, 뽑고 나면 선택 해제
 function huntHostHTML(st) {
   const h = HU(); if (!h) return `<div class="muted">보물찾기 상태가 없어요. 무대 시작에서 다시 적용하세요.</div>`;
   const R = resp(), codes = hCodes();
@@ -175,6 +175,12 @@ function huntHostHTML(st) {
         <input type="number" id="hN" data-hkeep min="1" max="10" value="${hHost.n}" style="width:70px"> 장씩
         <button class="sm blue" data-hhost="draw" ${hHost.sel && S.players[hHost.sel] ? "" : "disabled"}>${hHost.sel && S.players[hHost.sel] ? `${esc(hName(hHost.sel))} 뽑기` : "아래 표에서 사람을 고르세요"}</button>
         <button class="sm ghost" data-hhost="undo" ${h.last ? "" : "disabled"}>마지막 뽑기 취소</button>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
+        <span class="small muted">칩 구매 뽑기</span>
+        <select id="hBuy" data-hkeep onchange="hHost.buy=this.value" style="width:auto;padding:6px 8px">${Object.entries(HBUY).map(([k, b]) => `<option value="${k}" ${hHost.buy === k ? "selected" : ""}>${b.name} · 칩 ${b.chip}개</option>`).join("")}</select>
+        <button class="sm amber" data-hhost="buy" ${hHost.sel && S.players[hHost.sel] ? "" : "disabled"}>${hHost.sel && S.players[hHost.sel] ? `${esc(hName(hHost.sel))} 구매 뽑기` : "구매 뽑기"}</button>
+        <span class="small muted">칩을 받은 뒤 누르세요 · 더미와 상관없이 같은 확률로 1장</span>
       </div></div>` : ""}
     ${huntTable(h)}`;
 }
@@ -216,7 +222,8 @@ function huntHostClick(e) {
     update(ref(db, "game/hunt"), { phase: a }); logAct(`보물찾기: ${{ submit: "수식 제출 시작", hunt: "뽑기로 되돌림", done: "결과 공개" }[a]}`); return;
   }
   if (a === "draw") { if (!hHost.sel || !S.players[hHost.sel]) return; const who = hHost.sel; hHost.sel = null; hHost.n = Math.max(1, Math.min(10, +(document.getElementById("hN")?.value) || 1)); huntDraw([who], hHost.kind, hHost.n); rerender(); }
-  if (a === "undo" && confirm("마지막 뽑기를 취소할까요? 뽑힌 카드는 묶음으로 돌아가요")) huntUndo();
+  if (a === "buy") { if (!hHost.sel || !S.players[hHost.sel]) return; const who = hHost.sel; hHost.buy = document.getElementById("hBuy")?.value || hHost.buy; hHost.sel = null; huntBuy(who, hHost.buy); rerender(); return; }
+  if (a === "undo" && confirm("마지막 뽑기를 취소할까요? 뽑힌 카드는 묶음으로 돌아가요 (구매 뽑기는 카드만 회수돼요)")) huntUndo();
 }
 // 정해진 묶음에서 무작위로 뽑음 (트랜잭션으로 동시에 눌러도 안전)
 function huntDraw(codes, kind, n) {
@@ -244,11 +251,30 @@ function huntDraw(codes, kind, n) {
     else alert(`${kind === "num" ? "숫자" : "기호"} 묶음이 비었어요`);
   });
 }
+// 칩으로 사는 뽑기: 카드 더미와 무관하게 구성 카드가 같은 확률, 더미 수량은 그대로
+const HBUY = {
+  even: { name: "짝수 뽑기", chip: 1, pool: ["n2", "n4", "n6", "n8", "n10"] },
+  odd: { name: "홀수 뽑기", chip: 1, pool: ["n1", "n3", "n5", "n7", "n9"] },
+  as: { name: "덧셈 · 뺄셈 뽑기", chip: 2, pool: ["oa", "os"] },
+  md: { name: "곱셈 · 나눗셈 뽑기", chip: 2, pool: ["om", "od"] },
+};
+function huntBuy(code, type) {
+  const b = HBUY[type]; if (!b) return; let pick = null;
+  runTransaction(ref(db, "game/hunt"), h => {
+    if (!h) return h;
+    pick = b.pool[Math.floor(Math.random() * b.pool.length)];
+    h.hands = h.hands || {}; h.hands[code] = h.hands[code] || {}; h.hands[code][pick] = (h.hands[code][pick] || 0) + 1;
+    const items = [{ code, cards: [pick] }];
+    h.last = { items, at: Date.now(), buy: type };
+    h.log = [...(h.log || []), { code, cards: [pick] }].slice(-40);
+    return h;
+  }).then(() => { if (pick) logAct(`보물찾기 구매 뽑기: ${hName(code)} ${b.name}(칩 ${b.chip}) → ${hLab(pick)}`); });
+}
 function huntUndo() {
   runTransaction(ref(db, "game/hunt"), h => {
     if (!h || !h.last) return h;
     for (const x of h.last.items || []) for (const k of x.cards) {
-      h.deck[k] = (h.deck[k] || 0) + 1;
+      if (!h.last.buy) h.deck[k] = (h.deck[k] || 0) + 1;
       if (h.hands && h.hands[x.code] && h.hands[x.code][k]) h.hands[x.code][k]--;
     }
     const nItems = (h.last.items || []).length; h.log = (h.log || []).slice(0, Math.max(0, (h.log || []).length - nItems));
