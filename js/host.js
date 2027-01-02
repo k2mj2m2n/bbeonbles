@@ -305,7 +305,7 @@ function buildHost() {
       const a = dh.dataset.dhost;
       if (a !== "redo" || confirm("이번 대결을 처음부터 다시 할까요? 그린 그림과 투표는 무효가 돼요")) duelHostAction(a, dh.dataset.arg);
     }
-    if (stage().type === "hunt" && e.target.closest("[data-hsel],[data-hkind],[data-hjk],[data-hhost],[data-hsort],[data-hex]")) { huntHostClick(e); return; }
+    if (stage().type === "hunt" && e.target.closest("[data-hsel],[data-hkind],[data-hjk],[data-hhost],[data-hsort],[data-hex],[data-hunsub]")) { huntHostClick(e); return; }
     const yh = e.target.closest("[data-yhost]"); if (yh) {
       const msg = { redo: "지금 차례를 처음(카드 내기)부터 다시 할까요? 낸 카드는 돌려줘요.", predict: "남은 라운드를 건너뛰고 점수 맞히기 단계로 갈까요?", done: "", phys: "", papply: "" }[yh.dataset.yhost];
       if (!msg || confirm(msg)) yachtHostAction(yh.dataset.yhost);

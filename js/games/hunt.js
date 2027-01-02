@@ -89,6 +89,11 @@ function huntPlayerHTML(code) {
     ${mineLast ? `<div class="hnew">방금 뽑음 · ${mineLast.cards.map(k => `<b>${esc(hLab(k))}</b>`).join(" ")}</div>` : ""}
     <div class="hsec">내 카드 <span class="muted small">${hCount(hand, false)}장${hand.J ? ` + 조커 ${hand.J}장` : ""}</span></div>${hHandHTML(hand)}`;
   if (h.phase === "done") return `<div class="q">결과</div>${hRankHTML(code)}`;
+  // 제출 단계: 한 번 제출하면 바꿀 수 없음 (진행자가 제출 취소를 해 주면 다시 만들 수 있음)
+  if (mine) return `<div class="q">수식 제출 완료</div>${timer}
+    <div class="hexpr">${hExprStr(mine.tok || [])}</div>
+    <div class="hval">${h.preview !== false ? `= <b>${mine.v}</b> <span class="muted small">· 100과 차이 ${mine.d} · ` : `<span class="muted small">`}카드 점수 ${mine.used - mine.left} (사용 ${mine.used} − 남김 ${mine.left})</span></div>
+    <div class="done-msg">제출한 수식은 바꿀 수 없어요. 결과 발표를 기다려 주세요</div>`;
   // 제출 단계: 수식 만들기
   const used = {}; hLocal.tok.forEach(t => { const k = t.startsWith("J:") ? "J" : t; used[k] = (used[k] || 0) + 1; });
   const wantNum = hLocal.tok.length % 2 === 0, e = hEval(hLocal.tok);
@@ -96,11 +101,11 @@ function huntPlayerHTML(code) {
   return `<div class="q">수식을 만들어 제출하세요</div>${timer}
     <div class="hexpr">${hLocal.tok.length ? hExprStr(hLocal.tok) : `<span class="muted">${wantNum ? "숫자" : "기호"} 카드를 누르세요</span>`}</div>
     <div class="hval">${e.ok ? (pv ? `= <b>${e.v}</b> <span class="muted small">· 100과 차이 ${Math.round(Math.abs(e.v - 100) * 1e4) / 1e4} · 카드 점수 ${sc.cs} (사용 ${sc.used} − 남김 ${sc.left})</span>` : `<span class="muted small">결과 미리보기 꺼짐 · 카드 점수 ${sc.cs} (사용 ${sc.used} − 남김 ${sc.left})</span>`) : `<span class="muted small">${e.msg}</span>`}</div>
-    ${hLocal.jpick ? `<div class="ymeta">조커를 무엇으로 쓸까요?</div><div class="hhand">${(wantNum ? HN : HO).map(k => `<button class="hcard ${wantNum ? "num" : "op"}" data-hj="${k}"><b>${esc(hLab(k))}</b></button>`).join("")}</div><button class="ghost sm" data-hact="jx">취소</button>`
+    ${hLocal.jpick ? `<div class="ymeta">지금은 <b>${wantNum ? "숫자" : "기호"}</b> 자리예요. 조커를 어떤 ${wantNum ? "숫자" : "기호"}로 쓸까요?</div><div class="hhand">${(wantNum ? HN : HO).map(k => `<button class="hcard ${wantNum ? "num" : "op"}" data-hj="${k}"><b>${esc(hLab(k))}</b></button>`).join("")}</div><button class="ghost sm" data-hact="jx">취소</button>`
       : `<div class="ymeta small">다음에 낼 카드: <b>${wantNum ? "숫자" : "기호"}</b></div>${hHandHTML(hand, used, "data-hcard")}`}
     <div class="row" style="flex-wrap:nowrap;justify-content:center"><button class="ghost sm" data-hact="back" ${hLocal.tok.length ? "" : "disabled"}>하나 지우기</button><button class="ghost sm" data-hact="clear" ${hLocal.tok.length ? "" : "disabled"}>처음부터</button></div>
-    <button class="primary" data-hact="submit" ${e.ok ? "" : "disabled"}>${mine ? "다시 제출 (마지막 제출로 바뀌어요)" : "제출"}</button>
-    ${mine ? `<div class="done-msg">제출됨 · ${hExprStr(mine.tok || [])}${pv ? ` = ${mine.v}` : ""}</div>` : ""}`;
+    <div class="ymeta small">숫자와 기호가 번갈아 놓여요. 조커는 그 자리에 맞는 숫자나 기호로 쓸 수 있어요</div>
+    <button class="primary" data-hact="submit" ${e.ok ? "" : "disabled"}>제출 (한 번만 가능)</button>`;
 }
 function huntPlayerBind(code, st) {
   const rr = () => { lastRenderKey = ""; renderPlayer(); };
@@ -119,6 +124,8 @@ function huntPlayerBind(code, st) {
     if (d.hact === "back") { hLocal.tok.pop(); return rr(); }
     if (d.hact === "clear") { hLocal.tok = []; return rr(); }
     if (d.hact === "submit") {
+      if (resp()[code]) return;
+      if (!confirm("이 수식으로 제출할까요? 제출하면 바꿀 수 없어요.")) return;
       // 보유 카드 안에서만 썼는지 다시 확인
       const cnt = {}; hLocal.tok.forEach(t => { const k = t.startsWith("J:") ? "J" : t; cnt[k] = (cnt[k] || 0) + 1; });
       if (Object.entries(cnt).some(([k, n]) => n > (hand[k] || 0))) { hLocal.tok = []; return rr(); }
@@ -184,13 +191,14 @@ function huntTable(h) {
     ${rows.map(x => `<tr class="${pick ? "pick" : ""} ${pick && hHost.sel === x.c ? "sel" : ""}" ${pick ? `data-hsel="${x.c}"` : ""}>${pick ? `<td><span class="radio ${hHost.sel === x.c ? "on" : ""}"></span></td>` : ""}<td class="num muted">${x.ex ? "기진출" : x.r ? x.rank : "-"}</td><td class="nm">${esc(x.name)}</td><td class="num">${x.num}</td><td class="num">${x.op}</td><td class="num"><b>${x.num + x.op}</b></td>
       <td class="hx">${[...HN, ...HO].filter(k => x.hand[k]).map(k => `${esc(hLab(k))}${x.hand[k] > 1 ? "×" + x.hand[k] : ""}`).join(" ") || "-"}</td>
       <td class="num"><span class="jk"><button class="sm ghost" data-hjk="${x.c}" data-d="-1" ${x.J ? "" : "disabled"}>−</button> ${x.J} <button class="sm ghost" data-hjk="${x.c}" data-d="1">+</button></span></td>
-      <td>${x.r ? `${hExprStr(x.r.tok || [])} = <b>${x.r.v}</b><br><span class="muted small">차이 ${x.r.d} · 카드 점수 ${x.r.used - x.r.left} (사용 ${x.r.used} − 남김 ${x.r.left})</span>${x.ex ? `<br><span class="small" style="color:var(--amber)">칩 ${hChipHalf(x.r)}개 (카드 점수 ÷ 2)</span>` : ""}` : "-"}</td>
+      <td>${x.r ? `${hExprStr(x.r.tok || [])} = <b>${x.r.v}</b><br><span class="muted small">차이 ${x.r.d} · 카드 점수 ${x.r.used - x.r.left} (사용 ${x.r.used} − 남김 ${x.r.left})</span>${x.ex ? `<br><span class="small" style="color:var(--amber)">칩 ${hChipHalf(x.r)}개 (카드 점수 ÷ 2)</span>` : ""} <button class="sm ghost" data-hunsub="${x.c}">제출 취소</button>` : "-"}</td>
       <td><button class="sm ${x.ex ? "amber" : "ghost"}" data-hex="${x.c}">${x.ex ? "기진출" : "일반"}</button></td></tr>`).join("")}
     </tbody></table></div>`;
 }
 function huntHostClick(e) {
   const t = e.target;
   const so = t.closest("[data-hsort]"); if (so) { const k = so.dataset.hsort; if (hSort.k === k) hSort.d = -hSort.d; else { hSort.k = k; hSort.d = ["num", "op", "all", "J"].includes(k) ? -1 : 1; } return rerender(); }
+  const us = t.closest("[data-hunsub]"); if (us) { const c = us.dataset.hunsub; if (!confirm(`${hName(c)}님의 제출을 취소할까요? 다시 수식을 만들어 제출할 수 있게 돼요.`)) return; set(ref(db, `responses/${stage().id}/${c}`), null); logAct(`보물찾기: ${hName(c)} 제출 취소`); return; }
   const ex = t.closest("[data-hex]"); if (ex) { const c = ex.dataset.hex, v = !hEx(c); update(ref(db, "game/hunt/ex"), { [c]: v || null }); logAct(`보물찾기: ${hName(c)} ${v ? "기진출(순위 미기록)" : "일반 참가"}로 변경`); return; }
   if (t.closest("[data-hjk]") === null) { const s = t.closest("[data-hsel]"); if (s) { const c = s.dataset.hsel; hHost.sel = hHost.sel === c ? null : c; return rerender(); } }
   const k = t.closest("[data-hkind]"); if (k) { hHost.kind = k.dataset.hkind; return rerender(); }
